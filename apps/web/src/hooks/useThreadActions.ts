@@ -31,13 +31,29 @@ import {
   readThreadShell,
   readThreadShells,
 } from "../state/entities";
+import { environmentShell } from "../state/shell";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useUiStateStore } from "../uiStateStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { useClientSettings } from "./useSettings";
 import { useAtomCommand } from "../state/use-atom-command";
+
+// Wording of the OrchestrationCommandInvariantError thrown by requireThread()
+// (apps/server/src/orchestration/commandInvariants.ts), flattened onto
+// OrchestrationDispatchCommandError.message on the way over the wire.
+const THREAD_NOT_FOUND_PATTERN = /does not exist for command/;
+
+/** True when a thread command failed because the server has no record of the
+    thread at all — e.g. a bootstrap create-then-rollback the client never
+    heard about. Every command targeting that id fails identically, so
+    retrying delete/settle can never succeed on its own. */
+function isThreadGoneFailure(result: { readonly cause: Cause.Cause<unknown> }): boolean {
+  const error = squashAtomCommandFailure(result);
+  return error instanceof Error && THREAD_NOT_FOUND_PATTERN.test(error.message);
+}
 
 export class ThreadArchiveBlockedError extends Schema.TaggedErrorClass<ThreadArchiveBlockedError>()(
   "ThreadArchiveBlockedError",
@@ -356,12 +372,19 @@ export function useThreadActions() {
         deletedThreadIds,
         sortOrder: sidebarThreadSortOrder,
       });
-      const deleteResult = await deleteThreadMutation({
+      let deleteResult = await deleteThreadMutation({
         environmentId: threadRef.environmentId,
         input: { threadId: threadRef.threadId },
       });
       if (deleteResult._tag === "Failure") {
-        return deleteResult;
+        if (!isThreadGoneFailure(deleteResult)) {
+          return deleteResult;
+        }
+        // What the user asked for is already true. Force a fresh shell
+        // snapshot so the stale sidebar entry drops instead of getting
+        // stuck forever failing every future delete/settle attempt.
+        appAtomRegistry.refresh(environmentShell.stateAtom(threadRef.environmentId));
+        deleteResult = AsyncResult.success({ sequence: 0 });
       }
       refreshArchivedThreadsForEnvironment(threadRef.environmentId);
       clearComposerDraftForThread(threadRef);
@@ -505,7 +528,16 @@ export function useThreadActions() {
         environmentId: target.environmentId,
         input: { threadId: target.threadId },
       });
-      if (result._tag === "Success" && wokeAt !== null) {
+      if (result._tag === "Failure") {
+        if (!isThreadGoneFailure(result)) {
+          return result;
+        }
+        // Same self-heal as deleteThread: nothing left server-side to
+        // settle, so force a resync instead of leaving this stuck.
+        appAtomRegistry.refresh(environmentShell.stateAtom(target.environmentId));
+        return AsyncResult.success(undefined);
+      }
+      if (wokeAt !== null) {
         markThreadVisited(scopedThreadKey(target), wokeAt);
       }
       return result;
