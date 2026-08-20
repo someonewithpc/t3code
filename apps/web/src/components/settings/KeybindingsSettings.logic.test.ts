@@ -249,3 +249,51 @@ describe("KeybindingsSettings.logic", () => {
     ).toEqual(["Chat: New Local"]);
   });
 });
+
+describe("row source under a profile", () => {
+  const killLine: ResolvedKeybindingsConfig[number] = {
+    command: "textEdit.killLine",
+    shortcut: {
+      key: "k",
+      modKey: false,
+      metaKey: false,
+      ctrlKey: true,
+      altKey: false,
+      shiftKey: false,
+    },
+    whenAst: { type: "identifier", name: "editableFocus" },
+  };
+  const sidebarToggle: ResolvedKeybindingsConfig[number] = {
+    command: "sidebar.toggle",
+    shortcut: {
+      key: "b",
+      modKey: true,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+    },
+  };
+
+  it("treats a profile-supplied rule as a default rather than the user's own", () => {
+    // The emacs profile supplies ctrl+k; nothing is in the override list, so it
+    // must not offer a remove action that would silently do nothing.
+    const rows = buildKeybindingRows([killLine, sidebarToggle], "", []);
+    expect(rows.map((row) => row.source)).toEqual(["sidebar.toggle", "textEdit.killLine"]
+      .map(() => "Default"));
+  });
+
+  it("marks a rule the user actually wrote as custom", () => {
+    const rows = buildKeybindingRows([killLine, sidebarToggle], "", [killLine]);
+    const byCommand = new Map(rows.map((row) => [row.command, row.source]));
+    expect(byCommand.get("textEdit.killLine")).toBe("Custom");
+    expect(byCommand.get("sidebar.toggle")).toBe("Default");
+  });
+
+  it("falls back to the stock defaults when the server sends no overrides", () => {
+    const rows = buildKeybindingRows([killLine, sidebarToggle], "");
+    const byCommand = new Map(rows.map((row) => [row.command, row.source]));
+    expect(byCommand.get("sidebar.toggle")).toBe("Default");
+    expect(byCommand.get("textEdit.killLine")).toBe("Custom");
+  });
+});

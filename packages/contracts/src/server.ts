@@ -13,6 +13,9 @@ import {
 } from "./baseSchemas.ts";
 import {
   KeybindingCommand,
+  KeybindingProfile,
+  KeybindingProfileDescriptors,
+  KeybindingProfileId,
   KeybindingValue,
   KeybindingWhen,
   ResolvedKeybindingsConfig,
@@ -423,6 +426,20 @@ export const ServerConfig = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   keybindingsConfigPath: TrimmedNonEmptyString,
   keybindings: ResolvedKeybindingsConfig,
+  /**
+   * Profiles this environment knows about, for the settings picker. Rules are
+   * not sent per profile: `keybindings` above is already the active profile
+   * resolved flat, which is all dispatch needs. Absent on older servers.
+   */
+  keybindingProfiles: Schema.optionalKey(KeybindingProfileDescriptors),
+  activeKeybindingProfile: Schema.optionalKey(KeybindingProfileId),
+  /**
+   * The user's own rules, the subset of `keybindings` that came from the
+   * config file rather than the active profile. Clients need it to tell "you
+   * set this" from "the profile set this"; sending it beats sending every
+   * profile's rules.
+   */
+  keybindingOverrides: Schema.optionalKey(ResolvedKeybindingsConfig),
   issues: ServerConfigIssues,
   providers: ServerProviders,
   // Editor ids grow over time; drop ones this build does not know rather than
@@ -468,12 +485,37 @@ export type ServerRemoveKeybindingInput = typeof ServerRemoveKeybindingInput.Typ
 
 export const ServerUpsertKeybindingResult = Schema.Struct({
   keybindings: ResolvedKeybindingsConfig,
+  keybindingProfiles: Schema.optionalKey(KeybindingProfileDescriptors),
+  activeKeybindingProfile: Schema.optionalKey(KeybindingProfileId),
+  keybindingOverrides: Schema.optionalKey(ResolvedKeybindingsConfig),
   issues: ServerConfigIssues,
 });
 export type ServerUpsertKeybindingResult = typeof ServerUpsertKeybindingResult.Type;
 
 export const ServerRemoveKeybindingResult = ServerUpsertKeybindingResult;
 export type ServerRemoveKeybindingResult = typeof ServerRemoveKeybindingResult.Type;
+
+/** Switch which profile is active. Rules themselves are untouched. */
+export const ServerSetKeybindingProfileInput = Schema.Struct({
+  profileId: KeybindingProfileId,
+});
+export type ServerSetKeybindingProfileInput = typeof ServerSetKeybindingProfileInput.Type;
+
+/** Create or replace a custom profile. Built-in ids are rejected. */
+export const ServerUpsertKeybindingProfileInput = Schema.Struct({
+  profile: KeybindingProfile,
+  /** Switch to the profile once it is written. */
+  activate: Schema.optional(Schema.Boolean),
+});
+export type ServerUpsertKeybindingProfileInput = typeof ServerUpsertKeybindingProfileInput.Type;
+
+export const ServerRemoveKeybindingProfileInput = Schema.Struct({
+  profileId: KeybindingProfileId,
+});
+export type ServerRemoveKeybindingProfileInput = typeof ServerRemoveKeybindingProfileInput.Type;
+
+export const ServerKeybindingProfileResult = ServerUpsertKeybindingResult;
+export type ServerKeybindingProfileResult = typeof ServerKeybindingProfileResult.Type;
 
 export const ServerConfigUpdatedPayload = Schema.Struct({
   issues: ServerConfigIssues,
@@ -484,6 +526,9 @@ export type ServerConfigUpdatedPayload = typeof ServerConfigUpdatedPayload.Type;
 
 export const ServerConfigKeybindingsUpdatedPayload = Schema.Struct({
   keybindings: ResolvedKeybindingsConfig,
+  keybindingProfiles: Schema.optionalKey(KeybindingProfileDescriptors),
+  activeKeybindingProfile: Schema.optionalKey(KeybindingProfileId),
+  keybindingOverrides: Schema.optionalKey(ResolvedKeybindingsConfig),
   issues: ServerConfigIssues,
 });
 export type ServerConfigKeybindingsUpdatedPayload =

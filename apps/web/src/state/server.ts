@@ -9,7 +9,17 @@ import {
 } from "@t3tools/contracts";
 import { createServerEnvironmentAtoms } from "@t3tools/client-runtime/state/server";
 import { createEnvironmentServerConfigsAtom } from "@t3tools/client-runtime/state/shell";
-import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+import {
+  DEFAULT_RESOLVED_KEYBINDINGS,
+  keybindingProfileDescriptors,
+} from "@t3tools/shared/keybindings";
+import {
+  DEFAULT_KEYBINDING_PROFILE_ID,
+  type KeybindingProfileDescriptors,
+} from "@t3tools/contracts";
+
+/** Fallback for servers that predate profiles: the built-ins always exist. */
+const BUILT_IN_PROFILE_DESCRIPTORS: KeybindingProfileDescriptors = keybindingProfileDescriptors([]);
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/unstable/reactivity";
 
@@ -89,6 +99,21 @@ export const primaryServerAvailableEditorsAtom = Atom.make(
   (get): ReadonlyArray<EditorId> =>
     get(primaryServerConfigAtom)?.availableEditors ?? EMPTY_AVAILABLE_EDITORS,
 ).pipe(Atom.withLabel("web-primary-server-available-editors"));
+
+export const primaryServerKeybindingProfilesAtom = Atom.make(
+  (get): KeybindingProfileDescriptors =>
+    get(primaryServerConfigAtom)?.keybindingProfiles ?? BUILT_IN_PROFILE_DESCRIPTORS,
+).pipe(Atom.withLabel("web-primary-server-keybinding-profiles"));
+
+export const primaryServerActiveKeybindingProfileAtom = Atom.make(
+  (get): string =>
+    get(primaryServerConfigAtom)?.activeKeybindingProfile ?? DEFAULT_KEYBINDING_PROFILE_ID,
+).pipe(Atom.withLabel("web-primary-server-active-keybinding-profile"));
+
+export const primaryServerKeybindingOverridesAtom = Atom.make(
+  (get): ServerConfig["keybindings"] | null =>
+    get(primaryServerConfigAtom)?.keybindingOverrides ?? null,
+).pipe(Atom.withLabel("web-primary-server-keybinding-overrides"));
 
 export const primaryServerKeybindingsConfigPathAtom = Atom.make(
   (get): string | null => get(primaryServerConfigAtom)?.keybindingsConfigPath ?? null,

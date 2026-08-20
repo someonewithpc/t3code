@@ -620,6 +620,9 @@ const buildAppUnderTest = (options?: {
         Layer.mock(Keybindings.Keybindings)({
           loadConfigState: Effect.succeed({
             keybindings: [],
+            overrides: [],
+            profiles: [],
+            activeProfileId: "default",
             issues: [],
           }),
           streamChanges: Stream.empty,
@@ -4392,7 +4395,14 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       yield* buildAppUnderTest({
         layers: {
           keybindings: {
-            upsertKeybindingRule: () => Effect.succeed([resolved]),
+            upsertKeybindingRule: () =>
+              Effect.succeed({
+                keybindings: [resolved],
+                overrides: [resolved],
+                profiles: [],
+                activeProfileId: "default",
+                issues: [],
+              }),
           },
         },
       });
@@ -4428,7 +4438,14 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       yield* buildAppUnderTest({
         layers: {
           keybindings: {
-            removeKeybindingRule: () => Effect.succeed([resolved]),
+            removeKeybindingRule: () =>
+              Effect.succeed({
+                keybindings: [resolved],
+                overrides: [resolved],
+                profiles: [],
+                activeProfileId: "default",
+                issues: [],
+              }),
           },
         },
       });
@@ -4537,6 +4554,9 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
       ] as const;
       const changeEvent = {
         keybindings: [],
+        overrides: [],
+        profiles: [],
+        activeProfileId: "default",
         issues: [],
       } as const;
 
@@ -4549,6 +4569,9 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
           keybindings: {
             loadConfigState: Effect.succeed({
               keybindings: [],
+              overrides: [],
+              profiles: [],
+              activeProfileId: "default",
               issues: [],
             }),
             streamChanges: Stream.succeed(changeEvent),
@@ -4629,6 +4652,9 @@ it.layer(NodeServices.layer)("server router seam", (it) => {
           keybindings: {
             loadConfigState: Effect.succeed({
               keybindings: [],
+              overrides: [],
+              profiles: [],
+              activeProfileId: "default",
               issues: [],
             }),
             streamChanges: Stream.empty,

@@ -270,6 +270,17 @@ export function applyServerConfigProjection(
         config: {
           ...projection.config,
           keybindings: event.payload.keybindings,
+          // Older servers omit the profile fields; keep whatever we had rather
+          // than blanking the settings picker.
+          ...(event.payload.keybindingProfiles === undefined
+            ? {}
+            : { keybindingProfiles: event.payload.keybindingProfiles }),
+          ...(event.payload.activeKeybindingProfile === undefined
+            ? {}
+            : { activeKeybindingProfile: event.payload.activeKeybindingProfile }),
+          ...(event.payload.keybindingOverrides === undefined
+            ? {}
+            : { keybindingOverrides: event.payload.keybindingOverrides }),
           issues: event.payload.issues,
         },
         latestEvent: event,
@@ -747,6 +758,24 @@ export function createServerEnvironmentAtoms<R, E>(
     removeKeybinding: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:remove-keybinding",
       tag: WS_METHODS.serverRemoveKeybinding,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    setKeybindingProfile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:set-keybinding-profile",
+      tag: WS_METHODS.serverSetKeybindingProfile,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    upsertKeybindingProfile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:upsert-keybinding-profile",
+      tag: WS_METHODS.serverUpsertKeybindingProfile,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    removeKeybindingProfile: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:remove-keybinding-profile",
+      tag: WS_METHODS.serverRemoveKeybindingProfile,
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),

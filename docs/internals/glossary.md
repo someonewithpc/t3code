@@ -11,6 +11,7 @@ This is a living glossary for T3 Code. It explains what common terms mean in thi
 - [Orchestration](#orchestration)
 - [Provider runtime](#provider-runtime)
 - [Checkpointing](#checkpointing)
+- [Keybindings](#keybindings)
 
 ## Concepts
 
@@ -148,6 +149,24 @@ The file patch and changed-file summary for one turn. It is usually computed in 
 - If you see `checkpoint`, think "workspace snapshot for diff/restore".
 - If you see `quiesced`, think "all relevant follow-up work has gone idle".
 
+### Keybindings
+
+#### Keybinding profile
+
+A named layer of keybinding rules that decides the starting set of shortcuts. `default` and `emacs` are built in ([shared/keybindings.ts][25]); users can define more in `keybindings.json`, each naming the profile it `extends`. The server flattens the chain plus the user's own overrides into one ordered rule list, so clients dispatch against a plain array and never see profiles. See [keybindings.md][26].
+
+#### Override
+
+A rule in the `keybindings` array of `keybindings.json`. Overrides apply after the active profile, and a rule replaces every rule the layer beneath it bound to the same command. Defaults are not stored as overrides: they come from the profile, so the file holds only what the user chose.
+
+#### `when` specificity
+
+How precisely a rule's `when` clause names the current context, computed by `keybindingWhenSpecificity` ([shared/keybindings.ts][25]). Matching rules are ranked by it, with config order breaking ties. Clauses naming the focused surface outrank everything else, which is what lets one chord be a text-editing command while a field has focus and an app command elsewhere.
+
+#### Text-editing command
+
+A `textEdit.*` command that acts on the focused text field rather than the app. Semantics live in [shared/textEditing.ts][27] as a pure function over a flat buffer; two adapters drive it — one for native `input`/`textarea` fields via a window-level capture listener, one for the Lexical composer via a plugin, since Lexical owns its own key pipeline and its decorator nodes break flat offsets. The kill ring is shared between them.
+
 ## Related Docs
 
 - [Architecture overview][24]
@@ -179,3 +198,6 @@ The file patch and changed-file summary for one turn. It is usually computed in 
 [22]: ../../apps/server/src/checkpointing/Utils.ts
 [23]: ../../apps/server/src/checkpointing/Diffs.ts
 [24]: ./overview.md
+[25]: ../../packages/shared/src/keybindings.ts
+[26]: ../user/keybindings.md
+[27]: ../../packages/shared/src/textEditing.ts

@@ -1,4 +1,10 @@
-import { KeybindingCommand, KeybindingRule, KeybindingsConfig } from "@t3tools/contracts";
+import {
+  KeybindingCommand,
+  KeybindingProfile,
+  KeybindingRule,
+  KeybindingsConfig,
+  KeybindingsFileConfig,
+} from "@t3tools/contracts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { assertFailure } from "@effect/vitest/utils";
@@ -6,7 +12,6 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as ServerConfig from "./config.ts";
@@ -14,7 +19,10 @@ import * as Keybindings from "./keybindings.ts";
 import { KeybindingsConfigError } from "@t3tools/contracts";
 
 const KeybindingsConfigJson = Schema.fromJsonString(KeybindingsConfig);
+const KeybindingsFileConfigJson = Schema.fromJsonString(KeybindingsFileConfig);
 const encodeKeybindingsConfigJson = Schema.encodeEffect(KeybindingsConfigJson);
+const encodeKeybindingsFileConfigJson = Schema.encodeEffect(KeybindingsFileConfigJson);
+const decodeKeybindingsFileConfigJson = Schema.decodeUnknownEffect(KeybindingsFileConfigJson);
 const decodeKeybindingsConfigJson = Schema.decodeUnknownEffect(KeybindingsConfigJson);
 const encodeResolvedKeybindingFromConfig = Schema.encodeEffect(
   Keybindings.ResolvedKeybindingFromConfig,
@@ -49,12 +57,43 @@ const writeKeybindingsConfig = (configPath: string, rules: readonly KeybindingRu
     yield* fileSystem.writeFileString(configPath, encoded);
   });
 
-const readKeybindingsConfig = (configPath: string) =>
+const writeKeybindingsFile = (
+  configPath: string,
+  file: {
+    profile?: string;
+    profiles?: readonly KeybindingProfile[];
+    keybindings?: readonly KeybindingRule[];
+  },
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const encoded = yield* encodeKeybindingsFileConfigJson(file);
+    yield* fileSystem.makeDirectory(path.dirname(configPath), { recursive: true });
+    yield* fileSystem.writeFileString(configPath, encoded);
+  });
+
+const readKeybindingsFile = (configPath: string) =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const rawConfig = yield* fileSystem.readFileString(configPath);
-    return yield* decodeKeybindingsConfigJson(rawConfig);
+    return yield* decodeKeybindingsFileConfigJson(rawConfig);
   });
+
+/**
+ * The persisted override list. Falls back to the legacy bare-array format for
+ * configs the server declined to rewrite.
+ */
+const readKeybindingsConfig = (configPath: string) =>
+  readKeybindingsFile(configPath).pipe(
+    Effect.map((file) => file.keybindings ?? []),
+    Effect.catchCause(() =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        return yield* decodeKeybindingsConfigJson(yield* fileSystem.readFileString(configPath));
+      }),
+    ),
+  );
 
 it.layer(NodeServices.layer)("keybindings", (it) => {
   it.effect("parses shortcuts including plus key", () =>
@@ -171,19 +210,98 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }),
   );
 
-  it.effect("bootstraps default keybindings when config file is missing", () =>
+  it.effect("bootstraps an empty default-profile config when the file is missing", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
       assert.isFalse(yield* fs.exists(keybindingsConfigPath));
 
-      yield* Effect.gen(function* () {
+      const configState = yield* Effect.gen(function* () {
         const keybindings = yield* Keybindings.Keybindings;
-        yield* keybindings.syncDefaultKeybindingsOnStartup;
+        yield* keybindings.migrateConfigOnStartup;
+        return yield* keybindings.loadConfigState;
       });
 
-      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-      assert.deepEqual(persisted, Keybindings.DEFAULT_KEYBINDINGS);
+      // Defaults come from the profile now, so the file holds no rules at all.
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.deepEqual(persisted.keybindings, []);
+      assert.equal(persisted.profile, "default");
+      assert.deepEqual(
+        configState.keybindings,
+        Keybindings.compileResolvedKeybindingsConfig(Keybindings.DEFAULT_KEYBINDINGS),
+      );
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("migrates a legacy rule array, keeping only what differs from the defaults", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        ...Keybindings.DEFAULT_KEYBINDINGS,
+        { key: "mod+shift+r", command: "script.run-tests.run" },
+      ]);
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        yield* keybindings.migrateConfigOnStartup;
+        return yield* keybindings.loadConfigState;
+      });
+
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.deepEqual(persisted.keybindings, [
+        { key: "mod+shift+r", command: "script.run-tests.run" },
+      ]);
+      assert.equal(persisted.profile, "default");
+      // The defaults it dropped are still in effect, via the profile.
+      assert.isTrue(configState.keybindings.some((entry) => entry.command === "terminal.toggle"));
+      assert.isTrue(
+        configState.keybindings.some((entry) => entry.command === "script.run-tests.run"),
+      );
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("keeps a user's rebinding of a default command through migration", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsConfig(keybindingsConfigPath, [
+        { key: "mod+shift+t", command: "terminal.toggle" },
+      ]);
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        yield* keybindings.migrateConfigOnStartup;
+        return yield* keybindings.loadConfigState;
+      });
+
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.deepEqual(persisted.keybindings, [
+        { key: "mod+shift+t", command: "terminal.toggle" },
+      ]);
+      const toggles = configState.keybindings.filter(
+        (entry) => entry.command === "terminal.toggle",
+      );
+      assert.equal(toggles.length, 1);
+      assert.equal(toggles[0]?.shortcut.key, "t");
+      assert.isTrue(toggles[0]?.shortcut.shiftKey);
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("leaves an already-migrated config untouched", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsFile(keybindingsConfigPath, {
+        profile: "emacs",
+        keybindings: [{ key: "mod+shift+r", command: "script.run-tests.run" }],
+      });
+      const rawBefore = yield* fs.readFileString(keybindingsConfigPath);
+
+      yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        yield* keybindings.migrateConfigOnStartup;
+      });
+
+      assert.equal(yield* fs.readFileString(keybindingsConfigPath), rawBefore);
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 
@@ -273,74 +391,6 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 
-  it.effect(
-    "upserts missing default keybindings on startup without overriding existing command rules",
-    () =>
-      Effect.gen(function* () {
-        const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
-        yield* writeKeybindingsConfig(keybindingsConfigPath, [
-          { key: "mod+shift+t", command: "terminal.toggle" },
-          { key: "mod+shift+r", command: "script.run-tests.run" },
-        ]);
-
-        yield* Effect.gen(function* () {
-          const keybindings = yield* Keybindings.Keybindings;
-          yield* keybindings.syncDefaultKeybindingsOnStartup;
-        });
-
-        const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-        const byCommand = new Map(persisted.map((entry) => [entry.command, entry]));
-
-        const persistedToggle = byCommand.get("terminal.toggle");
-        assert.isNotNull(persistedToggle);
-        assert.equal(persistedToggle?.key, "mod+shift+t");
-        assert.isFalse(
-          persisted.some((entry) => entry.command === "terminal.toggle" && entry.key === "mod+j"),
-        );
-
-        for (const defaultRule of Keybindings.DEFAULT_KEYBINDINGS) {
-          assert.isTrue(byCommand.has(defaultRule.command), `expected ${defaultRule.command}`);
-        }
-        assert.isTrue(byCommand.has("script.run-tests.run"));
-      }).pipe(Effect.provide(makeKeybindingsLayer())),
-  );
-
-  it.effect("skips conflicting default keybindings on startup and logs a detailed warning", () => {
-    const messages: string[] = [];
-    const logger = Logger.make(({ message }) => {
-      messages.push(String(message));
-    });
-
-    return Effect.gen(function* () {
-      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
-      yield* writeKeybindingsConfig(keybindingsConfigPath, [
-        { key: "mod+j", command: "script.custom-action.run" },
-      ]);
-
-      yield* Effect.gen(function* () {
-        const keybindings = yield* Keybindings.Keybindings;
-        yield* keybindings.syncDefaultKeybindingsOnStartup;
-      });
-
-      const persisted = yield* readKeybindingsConfig(keybindingsConfigPath);
-      assert.isFalse(persisted.some((entry) => entry.command === "terminal.toggle"));
-      assert.isTrue(persisted.some((entry) => entry.command === "script.custom-action.run"));
-
-      assert.isTrue(
-        messages.some((message) =>
-          message.includes("skipping default keybinding due to shortcut conflict"),
-        ),
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          makeKeybindingsLayer(),
-          Logger.layer([logger], { mergeWithExisting: false }),
-        ),
-      ),
-    );
-  });
-
   it.effect("upserts custom keybindings to configured path", () =>
     Effect.gen(function* () {
       const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
@@ -363,7 +413,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
         { key: "mod+j", command: "terminal.toggle" },
         { key: "mod+shift+r", command: "script.run-tests.run" },
       ]);
-      assert.isTrue(resolved.some((entry) => entry.command === "script.run-tests.run"));
+      assert.isTrue(resolved.keybindings.some((entry) => entry.command === "script.run-tests.run"));
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 
@@ -471,7 +521,7 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
           command: "script.run-tests.run",
         });
       }).pipe(toDetailResult);
-      assertFailure(result, "expected JSON array");
+      assertFailure(result, "expected a JSON object or array");
 
       const persistedRaw = yield* fs.readFileString(keybindingsConfigPath);
       assert.equal(persistedRaw, "{ not-json");
@@ -494,7 +544,10 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
           command: "script.run-tests.run",
         });
       }).pipe(toDetailResult);
-      assertFailure(firstResult, "expected JSON array");
+      assertFailure(
+        firstResult,
+        'expected an object with "profile", "profiles", or "keybindings", or an array of rules',
+      );
 
       const secondResult = yield* Effect.gen(function* () {
         const keybindings = yield* Keybindings.Keybindings;
@@ -503,7 +556,10 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
           command: "script.run-tests.run",
         });
       }).pipe(toDetailResult);
-      assertFailure(secondResult, "expected JSON array");
+      assertFailure(
+        secondResult,
+        'expected an object with "profile", "profiles", or "keybindings", or an array of rules',
+      );
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 
@@ -602,6 +658,172 @@ it.layer(NodeServices.layer)("keybindings", (it) => {
       for (const command of commands) {
         assert.isTrue(persistedCommands.has(command), `expected persisted command ${command}`);
       }
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("activates a built-in profile and applies its rules", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.setActiveProfile("emacs");
+      });
+
+      assert.equal(configState.activeProfileId, "emacs");
+      assert.isTrue(configState.keybindings.some((entry) => entry.command === "textEdit.killLine"));
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.equal(persisted.profile, "emacs");
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("refuses to activate a profile that is not defined", () =>
+    Effect.gen(function* () {
+      const result = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.setActiveProfile("vim");
+      }).pipe(toDetailResult);
+      assertFailure(result, 'unknown keybinding profile "vim"');
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("creates a custom profile and activates it in one step", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.upsertProfile({
+          profile: {
+            id: "mine",
+            name: "Mine",
+            extends: "emacs",
+            keybindings: [{ key: "ctrl+alt+b", command: "sidebar.toggle" }],
+          },
+          activate: true,
+        });
+      });
+
+      assert.equal(configState.activeProfileId, "mine");
+      assert.deepEqual(
+        configState.profiles.map((profile) => profile.id),
+        ["default", "emacs", "mine"],
+      );
+      // Inherited from emacs, and its own rule replaced the default one.
+      assert.isTrue(configState.keybindings.some((entry) => entry.command === "textEdit.killLine"));
+      const sidebar = configState.keybindings.filter((entry) => entry.command === "sidebar.toggle");
+      assert.equal(sidebar.length, 1);
+      assert.isTrue(sidebar[0]?.shortcut.ctrlKey);
+      assert.isTrue(sidebar[0]?.shortcut.altKey);
+
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.equal(persisted.profile, "mine");
+      assert.equal(persisted.profiles?.length, 1);
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("refuses to redefine a built-in profile", () =>
+    Effect.gen(function* () {
+      const result = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.upsertProfile({
+          profile: { id: "emacs", name: "Not emacs", keybindings: [] },
+        });
+      }).pipe(toDetailResult);
+      assertFailure(result, '"emacs" is a built-in profile and cannot be replaced');
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("falls back to the default profile when the active one is deleted", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsFile(keybindingsConfigPath, {
+        profile: "mine",
+        profiles: [{ id: "mine", name: "Mine", extends: "emacs", keybindings: [] }],
+      });
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.removeProfile("mine");
+      });
+
+      assert.equal(configState.activeProfileId, "default");
+      assert.isFalse(configState.keybindings.some((entry) => entry.command === "textEdit.killLine"));
+      const persisted = yield* readKeybindingsFile(keybindingsConfigPath);
+      assert.deepEqual(persisted.profiles, []);
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("refuses to remove a built-in profile", () =>
+    Effect.gen(function* () {
+      const result = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.removeProfile("default");
+      }).pipe(toDetailResult);
+      assertFailure(result, '"default" is a built-in profile and cannot be removed');
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("reports an unknown active profile as an issue and serves the defaults", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsFile(keybindingsConfigPath, { profile: "vim" });
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.loadConfigState;
+      });
+
+      assert.equal(configState.activeProfileId, "default");
+      assert.deepEqual(
+        configState.keybindings,
+        Keybindings.compileResolvedKeybindingsConfig(Keybindings.DEFAULT_KEYBINDINGS),
+      );
+      assert.equal(configState.issues.length, 1);
+      assert.equal(configState.issues[0]?.kind, "keybindings.malformed-config");
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("drops a custom profile that reuses a built-in id and reports it", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsFile(keybindingsConfigPath, {
+        profiles: [
+          { id: "default", name: "Hijack", keybindings: [{ key: "ctrl+z", command: "sidebar.toggle" }] },
+        ],
+      });
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.loadConfigState;
+      });
+
+      assert.deepEqual(configState.profiles.map((profile) => profile.id), ["default", "emacs"]);
+      assert.deepEqual(
+        configState.keybindings,
+        Keybindings.compileResolvedKeybindingsConfig(Keybindings.DEFAULT_KEYBINDINGS),
+      );
+      assert.equal(configState.issues[0]?.kind, "keybindings.invalid-entry");
+    }).pipe(Effect.provide(makeKeybindingsLayer())),
+  );
+
+  it.effect("keeps user overrides on top of a switched profile", () =>
+    Effect.gen(function* () {
+      const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
+      yield* writeKeybindingsFile(keybindingsConfigPath, {
+        profile: "default",
+        keybindings: [{ key: "mod+shift+t", command: "terminal.toggle" }],
+      });
+
+      const configState = yield* Effect.gen(function* () {
+        const keybindings = yield* Keybindings.Keybindings;
+        return yield* keybindings.setActiveProfile("emacs");
+      });
+
+      const toggles = configState.keybindings.filter((entry) => entry.command === "terminal.toggle");
+      assert.equal(toggles.length, 1);
+      assert.isTrue(toggles[0]?.shortcut.shiftKey);
+      assert.isTrue(configState.keybindings.some((entry) => entry.command === "textEdit.killLine"));
     }).pipe(Effect.provide(makeKeybindingsLayer())),
   );
 });

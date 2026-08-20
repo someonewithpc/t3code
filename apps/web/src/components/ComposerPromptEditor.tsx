@@ -82,6 +82,9 @@ import { ComposerPendingTerminalContextChip } from "./chat/ComposerPendingTermin
 import { formatProviderSkillDisplayName } from "~/providerSkillPresentation";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { registerComposerInlineTokenPaste } from "./composerInlineTokenPaste";
+import { ComposerTextEditingPlugin } from "./ComposerTextEditingPlugin";
+import { primaryServerKeybindingsAtom } from "~/state/server";
+import { useAtomValue } from "@effect/atom-react";
 
 const COMPOSER_EDITOR_HMR_KEY = `composer-editor-${Math.random().toString(36).slice(2)}`;
 const SURROUND_SYMBOLS: [string, string][] = [
@@ -1541,6 +1544,7 @@ function ComposerPromptEditorInner({
   editorRef,
 }: ComposerPromptEditorProps) {
   const [editor] = useLexicalComposerContext();
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const onChangeRef = useRef(onChange);
   const initialCursor = clampCollapsedComposerCursor(value, cursor);
   const terminalContextsSignature = terminalContextSignature(terminalContexts);
@@ -1758,6 +1762,7 @@ function ComposerPromptEditorInner({
                 className,
               )}
               data-testid="composer-editor"
+              data-composer-editor="true"
               aria-placeholder={placeholder}
               placeholder={<span />}
               onPaste={onPaste}
@@ -1781,6 +1786,7 @@ function ComposerPromptEditorInner({
         <ComposerInlineTokenBackspacePlugin />
         <ComposerInlineTokenPastePlugin />
         <ComposerChipSelectionPlugin />
+        <ComposerTextEditingPlugin keybindings={keybindings} />
         <HistoryPlugin />
       </div>
     </ComposerTerminalContextActionsContext>

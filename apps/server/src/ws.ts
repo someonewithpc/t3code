@@ -361,6 +361,14 @@ const makeWsRpcLayer = (
       const orchestrationEngine = yield* OrchestrationEngine.OrchestrationEngineService;
       const checkpointDiffQuery = yield* CheckpointDiffQuery.CheckpointDiffQuery;
       const keybindings = yield* Keybindings.Keybindings;
+      /** Shapes a keybindings snapshot for both the RPC results and the stream. */
+      const toKeybindingsResult = (state: Keybindings.KeybindingsConfigState) => ({
+        keybindings: state.keybindings,
+        keybindingProfiles: state.profiles,
+        activeKeybindingProfile: state.activeProfileId,
+        keybindingOverrides: state.overrides,
+        issues: state.issues,
+      });
       const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
       const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
@@ -1007,6 +1015,9 @@ const makeWsRpcLayer = (
           cwd: config.cwd,
           keybindingsConfigPath: config.keybindingsConfigPath,
           keybindings: keybindingsConfig.keybindings,
+          keybindingProfiles: keybindingsConfig.profiles,
+          activeKeybindingProfile: keybindingsConfig.activeProfileId,
+          keybindingOverrides: keybindingsConfig.overrides,
           issues: keybindingsConfig.issues,
           providers,
           availableEditors: yield* resolveAvailableEditorsForConfig(
@@ -1496,19 +1507,33 @@ const makeWsRpcLayer = (
         [WS_METHODS.serverUpsertKeybinding]: (rule) =>
           observeRpcEffect(
             WS_METHODS.serverUpsertKeybinding,
-            Effect.gen(function* () {
-              const keybindingsConfig = yield* keybindings.upsertKeybindingRule(rule);
-              return { keybindings: keybindingsConfig, issues: [] };
-            }),
+            keybindings.upsertKeybindingRule(rule).pipe(Effect.map(toKeybindingsResult)),
             { "rpc.aggregate": "server" },
           ),
         [WS_METHODS.serverRemoveKeybinding]: (rule) =>
           observeRpcEffect(
             WS_METHODS.serverRemoveKeybinding,
-            Effect.gen(function* () {
-              const keybindingsConfig = yield* keybindings.removeKeybindingRule(rule);
-              return { keybindings: keybindingsConfig, issues: [] };
-            }),
+            keybindings.removeKeybindingRule(rule).pipe(Effect.map(toKeybindingsResult)),
+            { "rpc.aggregate": "server" },
+          ),
+        [WS_METHODS.serverSetKeybindingProfile]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.serverSetKeybindingProfile,
+            keybindings.setActiveProfile(input.profileId).pipe(Effect.map(toKeybindingsResult)),
+            { "rpc.aggregate": "server" },
+          ),
+        [WS_METHODS.serverUpsertKeybindingProfile]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.serverUpsertKeybindingProfile,
+            keybindings
+              .upsertProfile({ profile: input.profile, activate: input.activate })
+              .pipe(Effect.map(toKeybindingsResult)),
+            { "rpc.aggregate": "server" },
+          ),
+        [WS_METHODS.serverRemoveKeybindingProfile]: (input) =>
+          observeRpcEffect(
+            WS_METHODS.serverRemoveKeybindingProfile,
+            keybindings.removeProfile(input.profileId).pipe(Effect.map(toKeybindingsResult)),
             { "rpc.aggregate": "server" },
           ),
         [WS_METHODS.serverGetSettings]: (_input) =>
@@ -2184,10 +2209,7 @@ const makeWsRpcLayer = (
                 Stream.map((event) => ({
                   version: 1 as const,
                   type: "keybindingsUpdated" as const,
-                  payload: {
-                    keybindings: event.keybindings,
-                    issues: event.issues,
-                  },
+                  payload: toKeybindingsResult(event),
                 })),
               );
               const providerStatuses = providerRegistry.streamChanges.pipe(

@@ -6,6 +6,11 @@ export const MAX_KEYBINDING_WHEN_LENGTH = 256;
 export const MAX_WHEN_EXPRESSION_DEPTH = 64;
 export const MAX_SCRIPT_ID_LENGTH = 24;
 export const MAX_KEYBINDINGS_COUNT = 256;
+export const MAX_KEYBINDING_PROFILE_ID_LENGTH = 32;
+export const MAX_KEYBINDING_PROFILE_NAME_LENGTH = 64;
+export const MAX_KEYBINDING_PROFILES_COUNT = 32;
+/** Guards against a cycle or a silly-deep chain in a hand-written `extends`. */
+export const MAX_KEYBINDING_PROFILE_EXTENDS_DEPTH = 8;
 
 export const THREAD_JUMP_KEYBINDING_COMMANDS = [
   "thread.jump.1",
@@ -47,6 +52,55 @@ export const MODEL_PICKER_KEYBINDING_COMMANDS = [
 ] as const;
 export type ModelPickerKeybindingCommand = (typeof MODEL_PICKER_KEYBINDING_COMMANDS)[number];
 
+/**
+ * Commands that act on the focused text field rather than on the app. They are
+ * dispatched by the text-editing layer, which owns a cursor, a mark, and a kill
+ * ring; every other command in this file is handled by a component listener.
+ *
+ * Unbound in the `default` profile, so a stock install keeps native browser
+ * editing. The `emacs` profile binds them.
+ */
+export const TEXT_EDIT_KEYBINDING_COMMANDS = [
+  "textEdit.moveCharBackward",
+  "textEdit.moveCharForward",
+  "textEdit.moveWordBackward",
+  "textEdit.moveWordForward",
+  "textEdit.moveLineStart",
+  "textEdit.moveLineEnd",
+  "textEdit.moveLineUp",
+  "textEdit.moveLineDown",
+  "textEdit.moveBufferStart",
+  "textEdit.moveBufferEnd",
+  "textEdit.deleteCharBackward",
+  "textEdit.deleteCharForward",
+  "textEdit.deleteWordBackward",
+  "textEdit.deleteWordForward",
+  "textEdit.killLine",
+  "textEdit.killLineBackward",
+  "textEdit.killRegion",
+  "textEdit.copyRegion",
+  "textEdit.yank",
+  "textEdit.yankPop",
+  "textEdit.setMark",
+  "textEdit.cancel",
+  "textEdit.transposeChars",
+  "textEdit.transposeWords",
+  "textEdit.upcaseWord",
+  "textEdit.downcaseWord",
+  "textEdit.capitalizeWord",
+  "textEdit.undo",
+  "textEdit.redo",
+  "textEdit.newline",
+  "textEdit.selectAll",
+] as const;
+export type TextEditKeybindingCommand = (typeof TEXT_EDIT_KEYBINDING_COMMANDS)[number];
+
+const TEXT_EDIT_KEYBINDING_COMMAND_SET: ReadonlySet<string> = new Set(TEXT_EDIT_KEYBINDING_COMMANDS);
+
+export function isTextEditKeybindingCommand(command: string): command is TextEditKeybindingCommand {
+  return TEXT_EDIT_KEYBINDING_COMMAND_SET.has(command);
+}
+
 export const STATIC_KEYBINDING_COMMANDS = [
   "sidebar.toggle",
   "terminal.toggle",
@@ -73,6 +127,7 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "editor.openFavorite",
   ...MODEL_PICKER_KEYBINDING_COMMANDS,
   ...THREAD_KEYBINDING_COMMANDS,
+  ...TEXT_EDIT_KEYBINDING_COMMANDS,
 ] as const;
 
 export const SCRIPT_RUN_COMMAND_PATTERN = Schema.TemplateLiteral([
@@ -181,3 +236,73 @@ export class KeybindingsConfigError extends Schema.TaggedErrorClass<KeybindingsC
     return `Unable to parse keybindings config at ${this.configPath}: ${this.detail}`;
   }
 }
+
+// ── Profiles ───────────────────────────────────────────────────
+
+export const KeybindingProfileId = TrimmedString.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_KEYBINDING_PROFILE_ID_LENGTH),
+  Schema.isPattern(/^[a-z0-9][a-z0-9-]*$/),
+);
+export type KeybindingProfileId = typeof KeybindingProfileId.Type;
+
+export const BUILT_IN_KEYBINDING_PROFILE_IDS = ["default", "emacs"] as const;
+export type BuiltInKeybindingProfileId = (typeof BUILT_IN_KEYBINDING_PROFILE_IDS)[number];
+export const DEFAULT_KEYBINDING_PROFILE_ID: BuiltInKeybindingProfileId = "default";
+
+export function isBuiltInKeybindingProfileId(id: string): id is BuiltInKeybindingProfileId {
+  return (BUILT_IN_KEYBINDING_PROFILE_IDS as readonly string[]).includes(id);
+}
+
+export const KeybindingProfileName = TrimmedString.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(MAX_KEYBINDING_PROFILE_NAME_LENGTH),
+);
+
+/**
+ * A named layer of rules. `extends` names the profile this one starts from
+ * (defaulting to `default`), so a custom profile only has to spell out its
+ * differences. Rules later in the resolved chain win.
+ */
+export const KeybindingProfile = Schema.Struct({
+  id: KeybindingProfileId,
+  name: KeybindingProfileName,
+  extends: Schema.optional(KeybindingProfileId),
+  keybindings: KeybindingsConfig,
+});
+export type KeybindingProfile = typeof KeybindingProfile.Type;
+
+export const KeybindingProfiles = Schema.Array(KeybindingProfile).check(
+  Schema.isMaxLength(MAX_KEYBINDING_PROFILES_COUNT),
+);
+export type KeybindingProfiles = typeof KeybindingProfiles.Type;
+
+/**
+ * Object form of `keybindings.json`. `keybindings` keeps its original meaning —
+ * user overrides applied on top of whichever profile is active — so the legacy
+ * top-level-array file is just this object with everything else defaulted.
+ */
+export const KeybindingsFileConfig = Schema.Struct({
+  profile: Schema.optional(KeybindingProfileId),
+  profiles: Schema.optional(KeybindingProfiles),
+  keybindings: Schema.optional(KeybindingsConfig),
+});
+export type KeybindingsFileConfig = typeof KeybindingsFileConfig.Type;
+
+/**
+ * What clients get to render the profile picker. Rules themselves are not sent
+ * per-profile: the server resolves the active profile down to one flat
+ * `ResolvedKeybindingsConfig`, which is all dispatch needs.
+ */
+export const KeybindingProfileDescriptor = Schema.Struct({
+  id: KeybindingProfileId,
+  name: KeybindingProfileName,
+  builtIn: Schema.Boolean,
+  extends: Schema.optional(KeybindingProfileId),
+});
+export type KeybindingProfileDescriptor = typeof KeybindingProfileDescriptor.Type;
+
+export const KeybindingProfileDescriptors = ForwardCompatibleArray(
+  KeybindingProfileDescriptor,
+).check(Schema.isMaxLength(MAX_KEYBINDING_PROFILES_COUNT));
+export type KeybindingProfileDescriptors = typeof KeybindingProfileDescriptors.Type;

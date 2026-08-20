@@ -1,17 +1,29 @@
 /**
  * Keybindings - Keybinding configuration service definitions.
  *
- * Owns parsing, validation, merge, and persistence of user keybinding
- * configuration consumed by the server runtime.
+ * Owns parsing, validation, profile resolution, and persistence of the user's
+ * keybinding configuration.
+ *
+ * `keybindings.json` holds a profile selection, any custom profiles, and the
+ * user's own overrides. The defaults are no longer copied into the file: they
+ * come from the active profile, so the file only ever contains what the user
+ * actually chose. Files written by older builds are a bare array of rules and
+ * are migrated on startup.
  *
  * @module Keybindings
  */
 import {
+  DEFAULT_KEYBINDING_PROFILE_ID,
+  isBuiltInKeybindingProfileId,
+  KeybindingProfile,
+  type KeybindingProfileDescriptor,
+  KeybindingProfileId,
   KeybindingRule,
-  KeybindingsConfig,
   KeybindingsConfigError,
+  KeybindingsFileConfig,
   KeybindingShortcut,
   KeybindingWhenNode,
+  MAX_KEYBINDING_PROFILES_COUNT,
   MAX_KEYBINDINGS_COUNT,
   ResolvedKeybindingRule,
   ResolvedKeybindingsConfig,
@@ -19,7 +31,6 @@ import {
   type ServerUpsertKeybindingInput,
   type ServerConfigIssue,
 } from "@t3tools/contracts";
-import * as Array from "effect/Array";
 import * as Cache from "effect/Cache";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -31,7 +42,6 @@ import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -45,10 +55,11 @@ import { writeFileStringAtomically } from "./atomicWrite.ts";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
   DEFAULT_KEYBINDINGS,
-  DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingRule,
   compileResolvedKeybindingsConfig,
+  keybindingProfileDescriptors,
   parseKeybindingShortcut,
+  resolveKeybindingProfile,
 } from "@t3tools/shared/keybindings";
 
 export {
@@ -108,21 +119,6 @@ function isSameKeybindingRule(left: KeybindingRule, right: KeybindingRule): bool
   );
 }
 
-function keybindingShortcutContext(rule: KeybindingRule): string | null {
-  const parsed = parseKeybindingShortcut(rule.key);
-  if (!parsed) return null;
-  const encoded = encodeShortcut(parsed);
-  if (!encoded) return null;
-  return `${encoded}\u0000${rule.when ?? ""}`;
-}
-
-function hasSameShortcutContext(left: KeybindingRule, right: KeybindingRule): boolean {
-  const leftContext = keybindingShortcutContext(left);
-  const rightContext = keybindingShortcutContext(right);
-  if (!leftContext || !rightContext) return false;
-  return leftContext === rightContext;
-}
-
 function keybindingRuleFromUpsertInput(input: ServerUpsertKeybindingInput): KeybindingRule {
   return input.when === undefined
     ? { key: input.key, command: input.command }
@@ -168,22 +164,54 @@ function encodeWhenAst(node: KeybindingWhenNode): string {
   }
 }
 
-const RawKeybindingsEntries = fromLenientJson(Schema.Array(Schema.Unknown));
-const KeybindingsConfigPrettyJson = fromJsonStringPretty(KeybindingsConfig);
+const RawJsonValue = fromLenientJson(Schema.Unknown);
+const KeybindingsFilePrettyJson = fromJsonStringPretty(KeybindingsFileConfig);
 const decodeKeybindingRuleExit = Schema.decodeUnknownExit(KeybindingRule);
+const decodeKeybindingProfileExit = Schema.decodeUnknownExit(KeybindingProfile);
+const decodeKeybindingProfileIdExit = Schema.decodeUnknownExit(KeybindingProfileId);
 const decodeResolvedKeybindingFromConfigExit = Schema.decodeExit(ResolvedKeybindingFromConfig);
-const decodeRawKeybindingsEntriesExit = Schema.decodeUnknownExit(RawKeybindingsEntries);
-const encodeKeybindingsConfigPrettyJson = Schema.encodeEffect(KeybindingsConfigPrettyJson);
+const decodeRawJsonValueExit = Schema.decodeUnknownExit(RawJsonValue);
+const encodeKeybindingsFilePrettyJson = Schema.encodeEffect(KeybindingsFilePrettyJson);
 
 export interface KeybindingsConfigState {
   readonly keybindings: ResolvedKeybindingsConfig;
+  /** The user's own rules, so clients can tell them from profile rules. */
+  readonly overrides: ResolvedKeybindingsConfig;
+  readonly profiles: ReadonlyArray<KeybindingProfileDescriptor>;
+  readonly activeProfileId: string;
   readonly issues: readonly ServerConfigIssue[];
 }
 
-export interface KeybindingsChangeEvent {
-  readonly keybindings: ResolvedKeybindingsConfig;
-  readonly issues: readonly ServerConfigIssue[];
+export type KeybindingsChangeEvent = KeybindingsConfigState;
+
+/** The user's config, decoded and stripped of anything unusable. */
+interface KeybindingsFile {
+  readonly profileId: string | null;
+  readonly profiles: ReadonlyArray<KeybindingProfile>;
+  readonly overrides: ReadonlyArray<KeybindingRule>;
 }
+
+interface ParsedKeybindingsFile extends KeybindingsFile {
+  readonly issues: readonly ServerConfigIssue[];
+  /** True for the pre-profiles bare-array format, which startup migrates. */
+  readonly legacy: boolean;
+  /**
+   * Stable reason the file as a whole could not be read, with no parser detail
+   * folded in, so callers that refuse to overwrite it report the same thing
+   * every time. Null when the file parsed.
+   */
+  readonly malformedDetail: string | null;
+}
+
+const MALFORMED_NOT_JSON = "expected a JSON object or array";
+const MALFORMED_UNKNOWN_SHAPE =
+  'expected an object with "profile", "profiles", or "keybindings", or an array of rules';
+
+const EMPTY_FILE: KeybindingsFile = {
+  profileId: DEFAULT_KEYBINDING_PROFILE_ID,
+  profiles: [],
+  overrides: [],
+};
 
 function trimIssueMessage(message: string): string {
   const trimmed = message.trim();
@@ -205,23 +233,32 @@ function invalidEntryIssue(index: number, detail: string): ServerConfigIssue {
   };
 }
 
-function mergeWithDefaultKeybindings(custom: ResolvedKeybindingsConfig): ResolvedKeybindingsConfig {
-  if (custom.length === 0) {
-    return [...DEFAULT_RESOLVED_KEYBINDINGS];
-  }
-
-  const overriddenCommands = new Set(custom.map((binding) => binding.command));
-  const retainedDefaults = DEFAULT_RESOLVED_KEYBINDINGS.filter(
-    (binding) => !overriddenCommands.has(binding.command),
-  );
-  const merged = [...retainedDefaults, ...custom];
-
-  if (merged.length <= MAX_KEYBINDINGS_COUNT) {
-    return merged;
-  }
-
-  // Keep the latest rules when the config exceeds max size; later rules have higher precedence.
-  return merged.slice(-MAX_KEYBINDINGS_COUNT);
+/** Resolves a decoded file into what clients dispatch against. */
+function configStateFromFile(
+  file: KeybindingsFile,
+  issues: readonly ServerConfigIssue[],
+): KeybindingsConfigState {
+  const resolution = resolveKeybindingProfile({
+    profileId: file.profileId ?? undefined,
+    profiles: file.profiles,
+    overrides: file.overrides,
+  });
+  const resolvedIssues =
+    resolution.unresolvedProfileId === null
+      ? issues
+      : [
+          ...issues,
+          malformedConfigIssue(
+            `Unknown keybinding profile "${resolution.unresolvedProfileId}". Falling back to the default profile.`,
+          ),
+        ];
+  return {
+    keybindings: compileResolvedKeybindingsConfig(resolution.keybindings),
+    overrides: compileResolvedKeybindingsConfig(file.overrides),
+    profiles: keybindingProfileDescriptors(file.profiles),
+    activeProfileId: resolution.profileId,
+    issues: resolvedIssues,
+  };
 }
 
 /**
@@ -242,15 +279,15 @@ export class Keybindings extends Context.Service<
      * Await keybindings runtime readiness.
      *
      * Readiness means the config directory exists, the watcher is attached, the
-     * startup sync has completed, and the current snapshot has been loaded.
+     * startup migration has completed, and the current snapshot has been loaded.
      */
     readonly ready: Effect.Effect<void, KeybindingsConfigError>;
 
     /**
-     * Ensure the on-disk keybindings file exists and includes all default
-     * commands so newly-added defaults are backfilled on startup.
+     * Ensure the on-disk config exists and is in the profile-shaped format,
+     * rewriting a pre-profiles bare-array file in place.
      */
-    readonly syncDefaultKeybindingsOnStartup: Effect.Effect<void, KeybindingsConfigError>;
+    readonly migrateConfigOnStartup: Effect.Effect<void, KeybindingsConfigError>;
 
     /**
      * Load runtime keybindings state along with non-fatal configuration issues.
@@ -268,21 +305,34 @@ export class Keybindings extends Context.Service<
     readonly streamChanges: Stream.Stream<KeybindingsChangeEvent>;
 
     /**
-     * Upsert a keybinding rule and persist the resulting configuration.
-     *
-     * Writes config atomically and enforces the max rule count by truncating
-     * oldest entries when needed.
+     * Upsert a keybinding override and persist the resulting configuration.
      */
     readonly upsertKeybindingRule: (
       input: ServerUpsertKeybindingInput,
-    ) => Effect.Effect<ResolvedKeybindingsConfig, KeybindingsConfigError>;
+    ) => Effect.Effect<KeybindingsConfigState, KeybindingsConfigError>;
 
     /**
-     * Remove a single persisted keybinding rule by exact key/command/when match.
+     * Remove a single persisted override by exact key/command/when match.
      */
     readonly removeKeybindingRule: (
       input: ServerRemoveKeybindingInput,
-    ) => Effect.Effect<ResolvedKeybindingsConfig, KeybindingsConfigError>;
+    ) => Effect.Effect<KeybindingsConfigState, KeybindingsConfigError>;
+
+    /** Switch the active profile. Fails when the profile is not defined. */
+    readonly setActiveProfile: (
+      profileId: string,
+    ) => Effect.Effect<KeybindingsConfigState, KeybindingsConfigError>;
+
+    /** Create or replace a custom profile. Built-in ids are rejected. */
+    readonly upsertProfile: (input: {
+      readonly profile: KeybindingProfile;
+      readonly activate?: boolean | undefined;
+    }) => Effect.Effect<KeybindingsConfigState, KeybindingsConfigError>;
+
+    /** Delete a custom profile, falling back to default when it was active. */
+    readonly removeProfile: (
+      profileId: string,
+    ) => Effect.Effect<KeybindingsConfigState, KeybindingsConfigError>;
   }
 >()("t3/keybindings") {}
 
@@ -290,7 +340,7 @@ const make = Effect.gen(function* () {
   const { keybindingsConfigPath } = yield* ServerConfig.ServerConfig;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const upsertSemaphore = yield* Semaphore.make(1);
+  const writeSemaphore = yield* Semaphore.make(1);
   const resolvedConfigCacheKey = "resolved" as const;
   const changesPubSub = yield* PubSub.unbounded<KeybindingsChangeEvent>();
   const startedRef = yield* Ref.make(false);
@@ -300,97 +350,25 @@ const make = Effect.gen(function* () {
   const emitChange = (configState: KeybindingsConfigState) =>
     PubSub.publish(changesPubSub, configState).pipe(Effect.asVoid);
 
-  const readConfigExists = fs.exists(keybindingsConfigPath).pipe(
-    Effect.mapError(
-      (cause) =>
-        new KeybindingsConfigError({
-          configPath: keybindingsConfigPath,
-          detail: "failed to access keybindings config",
-          cause,
-        }),
-    ),
-  );
+  const configError = (detail: string, cause?: unknown) =>
+    new KeybindingsConfigError({
+      configPath: keybindingsConfigPath,
+      detail,
+      ...(cause === undefined ? {} : { cause }),
+    });
 
-  const readRawConfig = fs.readFileString(keybindingsConfigPath).pipe(
-    Effect.mapError(
-      (cause) =>
-        new KeybindingsConfigError({
-          configPath: keybindingsConfigPath,
-          detail: "failed to read keybindings config",
-          cause,
-        }),
-    ),
-  );
+  const readConfigExists = fs
+    .exists(keybindingsConfigPath)
+    .pipe(Effect.mapError((cause) => configError("failed to access keybindings config", cause)));
 
-  const loadWritableCustomKeybindingsConfig = Effect.fn(function* (): Effect.fn.Return<
-    readonly KeybindingRule[],
-    KeybindingsConfigError
-  > {
-    if (!(yield* readConfigExists)) {
-      return [];
-    }
+  const readRawConfig = fs
+    .readFileString(keybindingsConfigPath)
+    .pipe(Effect.mapError((cause) => configError("failed to read keybindings config", cause)));
 
-    const rawConfig = yield* readRawConfig.pipe(
-      Effect.flatMap(Schema.decodeEffect(RawKeybindingsEntries)),
-      Effect.mapError(
-        (cause) =>
-          new KeybindingsConfigError({
-            configPath: keybindingsConfigPath,
-            detail: "expected JSON array",
-            cause,
-          }),
-      ),
-    );
-
-    return yield* Effect.forEach(rawConfig, (entry) =>
-      Effect.gen(function* () {
-        const decodedRule = decodeKeybindingRuleExit(entry);
-        if (decodedRule._tag === "Failure") {
-          yield* Effect.logWarning("ignoring invalid keybinding entry", {
-            path: keybindingsConfigPath,
-            entry,
-            error: Cause.pretty(decodedRule.cause),
-          });
-          return null;
-        }
-        const resolved = decodeResolvedKeybindingFromConfigExit(decodedRule.value);
-        if (resolved._tag === "Failure") {
-          yield* Effect.logWarning("ignoring invalid keybinding entry", {
-            path: keybindingsConfigPath,
-            entry,
-            error: Cause.pretty(resolved.cause),
-          });
-          return null;
-        }
-        return decodedRule.value;
-      }),
-    ).pipe(Effect.map(Array.filter(Predicate.isNotNull)));
-  });
-
-  const loadRuntimeCustomKeybindingsConfig = Effect.fn(function* (): Effect.fn.Return<
-    {
-      readonly keybindings: readonly KeybindingRule[];
-      readonly issues: readonly ServerConfigIssue[];
-    },
-    KeybindingsConfigError
-  > {
-    if (!(yield* readConfigExists)) {
-      return { keybindings: [], issues: [] };
-    }
-
-    const rawConfig = yield* readRawConfig;
-    const decodedEntries = decodeRawKeybindingsEntriesExit(rawConfig);
-    if (decodedEntries._tag === "Failure") {
-      const detail = `expected JSON array (${Cause.pretty(decodedEntries.cause)})`;
-      return {
-        keybindings: [],
-        issues: [malformedConfigIssue(detail)],
-      };
-    }
-
-    const keybindings: KeybindingRule[] = [];
+  const decodeRuleEntries = Effect.fn(function* (entries: ReadonlyArray<unknown>) {
+    const rules: KeybindingRule[] = [];
     const issues: ServerConfigIssue[] = [];
-    for (const [index, entry] of decodedEntries.value.entries()) {
+    for (const [index, entry] of entries.entries()) {
       const decodedRule = decodeKeybindingRuleExit(entry);
       if (decodedRule._tag === "Failure") {
         const detail = Cause.pretty(decodedRule.cause);
@@ -403,7 +381,7 @@ const make = Effect.gen(function* () {
         });
         continue;
       }
-
+      // A rule can decode yet still be uncompilable (bad shortcut, bad `when`).
       const resolvedRule = decodeResolvedKeybindingFromConfigExit(decodedRule.value);
       if (resolvedRule._tag === "Failure") {
         const detail = Cause.pretty(resolvedRule.cause);
@@ -416,14 +394,143 @@ const make = Effect.gen(function* () {
         });
         continue;
       }
-      keybindings.push(decodedRule.value);
+      rules.push(decodedRule.value);
     }
-
-    return { keybindings, issues };
+    return { rules, issues };
   });
 
-  const writeConfigAtomically = (rules: readonly KeybindingRule[]) => {
-    return encodeKeybindingsConfigPrettyJson(rules).pipe(
+  const decodeProfileEntries = Effect.fn(function* (entries: ReadonlyArray<unknown>) {
+    const profiles: KeybindingProfile[] = [];
+    const issues: ServerConfigIssue[] = [];
+    for (const [index, entry] of entries.entries()) {
+      const decoded = decodeKeybindingProfileExit(entry);
+      if (decoded._tag === "Failure") {
+        const detail = Cause.pretty(decoded.cause);
+        issues.push(invalidEntryIssue(index, detail));
+        yield* Effect.logWarning("ignoring invalid keybinding profile", {
+          path: keybindingsConfigPath,
+          index,
+          error: detail,
+        });
+        continue;
+      }
+      if (isBuiltInKeybindingProfileId(decoded.value.id)) {
+        issues.push(
+          invalidEntryIssue(index, `"${decoded.value.id}" is a built-in profile id and cannot be redefined.`),
+        );
+        continue;
+      }
+      if (profiles.length >= MAX_KEYBINDING_PROFILES_COUNT) {
+        issues.push(invalidEntryIssue(index, `More than ${MAX_KEYBINDING_PROFILES_COUNT} profiles defined.`));
+        break;
+      }
+      profiles.push(decoded.value);
+    }
+    return { profiles, issues };
+  });
+
+  const parseFileContents = Effect.fn(function* (
+    rawConfig: string,
+  ): Effect.fn.Return<ParsedKeybindingsFile> {
+    const decoded = decodeRawJsonValueExit(rawConfig);
+    if (decoded._tag === "Failure") {
+      return {
+        ...EMPTY_FILE,
+        legacy: false,
+        malformedDetail: MALFORMED_NOT_JSON,
+        issues: [
+          malformedConfigIssue(`${MALFORMED_NOT_JSON} (${Cause.pretty(decoded.cause)})`),
+        ],
+      };
+    }
+
+    const value = decoded.value;
+    if (Array.isArray(value)) {
+      const { rules, issues } = yield* decodeRuleEntries(value);
+      return { ...EMPTY_FILE, overrides: rules, legacy: true, malformedDetail: null, issues };
+    }
+
+    if (typeof value !== "object" || value === null) {
+      return {
+        ...EMPTY_FILE,
+        legacy: false,
+        malformedDetail: MALFORMED_NOT_JSON,
+        issues: [malformedConfigIssue(MALFORMED_NOT_JSON)],
+      };
+    }
+
+    const record = value as Record<string, unknown>;
+    // An object with none of the known keys is not an empty config, it is a
+    // file we do not understand — treating it as empty would let the next write
+    // silently replace whatever the user actually had in there.
+    if (
+      record["profile"] === undefined &&
+      record["profiles"] === undefined &&
+      record["keybindings"] === undefined
+    ) {
+      return {
+        ...EMPTY_FILE,
+        legacy: false,
+        malformedDetail: MALFORMED_UNKNOWN_SHAPE,
+        issues: [malformedConfigIssue(MALFORMED_UNKNOWN_SHAPE)],
+      };
+    }
+
+    const issues: ServerConfigIssue[] = [];
+
+    let profileId: string | null = null;
+    if (record["profile"] !== undefined) {
+      const decodedId = decodeKeybindingProfileIdExit(record["profile"]);
+      if (decodedId._tag === "Failure") {
+        issues.push(malformedConfigIssue(`invalid "profile" (${Cause.pretty(decodedId.cause)})`));
+      } else {
+        profileId = decodedId.value;
+      }
+    }
+
+    let profiles: ReadonlyArray<KeybindingProfile> = [];
+    const rawProfiles = record["profiles"];
+    if (rawProfiles !== undefined) {
+      if (!Array.isArray(rawProfiles)) {
+        issues.push(malformedConfigIssue('expected "profiles" to be an array'));
+      } else {
+        const decodedProfiles = yield* decodeProfileEntries(rawProfiles);
+        profiles = decodedProfiles.profiles;
+        issues.push(...decodedProfiles.issues);
+      }
+    }
+
+    let overrides: ReadonlyArray<KeybindingRule> = [];
+    const rawOverrides = record["keybindings"];
+    if (rawOverrides !== undefined) {
+      if (!Array.isArray(rawOverrides)) {
+        issues.push(malformedConfigIssue('expected "keybindings" to be an array'));
+      } else {
+        const decodedRules = yield* decodeRuleEntries(rawOverrides);
+        overrides = decodedRules.rules;
+        issues.push(...decodedRules.issues);
+      }
+    }
+
+    return { profileId, profiles, overrides, legacy: false, malformedDetail: null, issues };
+  });
+
+  const readFile = Effect.fn(function* (): Effect.fn.Return<
+    ParsedKeybindingsFile,
+    KeybindingsConfigError
+  > {
+    if (!(yield* readConfigExists)) {
+      return { ...EMPTY_FILE, legacy: false, malformedDetail: null, issues: [] };
+    }
+    return yield* parseFileContents(yield* readRawConfig);
+  });
+
+  const writeConfigAtomically = (file: KeybindingsFile) =>
+    encodeKeybindingsFilePrettyJson({
+      profile: file.profileId ?? DEFAULT_KEYBINDING_PROFILE_ID,
+      profiles: file.profiles,
+      keybindings: file.overrides.slice(-MAX_KEYBINDINGS_COUNT),
+    }).pipe(
       Effect.map((encoded) => `${encoded}\n`),
       Effect.flatMap((encoded) =>
         writeFileStringAtomically({
@@ -434,22 +541,11 @@ const make = Effect.gen(function* () {
           Effect.provideService(Path.Path, path),
         ),
       ),
-      Effect.mapError(
-        (cause) =>
-          new KeybindingsConfigError({
-            configPath: keybindingsConfigPath,
-            detail: "failed to write keybindings config",
-            cause,
-          }),
-      ),
+      Effect.mapError((cause) => configError("failed to write keybindings config", cause)),
     );
-  };
 
-  const loadConfigStateFromDisk = loadRuntimeCustomKeybindingsConfig().pipe(
-    Effect.map(({ keybindings, issues }) => ({
-      keybindings: mergeWithDefaultKeybindings(compileResolvedKeybindingsConfig(keybindings)),
-      issues,
-    })),
+  const loadConfigStateFromDisk = readFile().pipe(
+    Effect.map((parsed) => configStateFromFile(parsed, parsed.issues)),
   );
 
   const resolvedConfigCache = yield* Cache.make<
@@ -463,7 +559,7 @@ const make = Effect.gen(function* () {
 
   const loadConfigStateFromCacheOrDisk = Cache.get(resolvedConfigCache, resolvedConfigCacheKey);
 
-  const revalidateAndEmit = upsertSemaphore.withPermits(1)(
+  const revalidateAndEmit = writeSemaphore.withPermits(1)(
     Effect.gen(function* () {
       yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
       const configState = yield* loadConfigStateFromCacheOrDisk;
@@ -471,99 +567,61 @@ const make = Effect.gen(function* () {
     }),
   );
 
-  const syncDefaultKeybindingsOnStartup = upsertSemaphore.withPermits(1)(
+  /** Persists a file, refreshes the cache, and notifies subscribers. */
+  const commitFile = Effect.fn(function* (file: KeybindingsFile) {
+    yield* writeConfigAtomically(file);
+    const configState = configStateFromFile(file, []);
+    yield* Cache.set(resolvedConfigCache, resolvedConfigCacheKey, configState);
+    yield* emitChange(configState);
+    return configState;
+  });
+
+  const mutate = (
+    update: (file: ParsedKeybindingsFile) => Effect.Effect<KeybindingsFile, KeybindingsConfigError>,
+  ) =>
+    writeSemaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const file = yield* readFile();
+        // A file we could not parse is a file we must not rewrite: persisting
+        // our empty interpretation of it would silently discard the user's
+        // config. Individual bad entries are still tolerated and dropped.
+        if (file.malformedDetail !== null) {
+          return yield* Effect.fail(configError(file.malformedDetail));
+        }
+        return yield* commitFile(yield* update(file));
+      }),
+    );
+
+  const knowsProfile = (file: KeybindingsFile, profileId: string) =>
+    isBuiltInKeybindingProfileId(profileId) ||
+    file.profiles.some((profile) => profile.id === profileId);
+
+  const migrateConfigOnStartup = writeSemaphore.withPermits(1)(
     Effect.gen(function* () {
-      const configExists = yield* readConfigExists;
-      if (!configExists) {
-        yield* writeConfigAtomically(DEFAULT_KEYBINDINGS);
+      if (!(yield* readConfigExists)) {
+        yield* writeConfigAtomically(EMPTY_FILE);
         yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
       }
 
-      const runtimeConfig = yield* loadRuntimeCustomKeybindingsConfig();
-      if (runtimeConfig.issues.length > 0) {
-        yield* Effect.logWarning(
-          "skipping startup keybindings default sync because config has issues",
-          {
-            path: keybindingsConfigPath,
-            issues: runtimeConfig.issues,
-          },
-        );
-        yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
-        return;
-      }
-      const customConfig = runtimeConfig.keybindings;
-      const existingCommands = new Set(customConfig.map((entry) => entry.command));
-      const missingDefaults: KeybindingRule[] = [];
-      const shortcutConflictWarnings: Array<{
-        defaultCommand: KeybindingRule["command"];
-        conflictingCommand: KeybindingRule["command"];
-        key: string;
-        when: string | null;
-      }> = [];
-      for (const defaultRule of DEFAULT_KEYBINDINGS) {
-        if (existingCommands.has(defaultRule.command)) {
-          continue;
-        }
-        const conflictingEntry = customConfig.find((entry) =>
-          hasSameShortcutContext(entry, defaultRule),
-        );
-        if (conflictingEntry) {
-          shortcutConflictWarnings.push({
-            defaultCommand: defaultRule.command,
-            conflictingCommand: conflictingEntry.command,
-            key: defaultRule.key,
-            when: defaultRule.when ?? null,
-          });
-          continue;
-        }
-        missingDefaults.push(defaultRule);
-      }
-      for (const conflict of shortcutConflictWarnings) {
-        yield* Effect.logWarning("skipping default keybinding due to shortcut conflict", {
-          path: keybindingsConfigPath,
-          defaultCommand: conflict.defaultCommand,
-          conflictingCommand: conflict.conflictingCommand,
-          key: conflict.key,
-          when: conflict.when,
-          reason: "shortcut context already used by existing rule",
-        });
-      }
-      if (missingDefaults.length === 0) {
+      const parsed = yield* parseFileContents(yield* readRawConfig);
+      if (!parsed.legacy) {
         yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
         return;
       }
 
-      const matchingDefaults = Array.filterMap(DEFAULT_KEYBINDINGS, (defaultRule) =>
-        customConfig.some((entry) => isSameKeybindingRule(entry, defaultRule))
-          ? Result.succeed(defaultRule.command)
-          : Result.failVoid,
+      // Older builds copied every default rule into the file, so anything that
+      // still matches a default is not a user choice — the active profile now
+      // supplies it. What is left is exactly what the user changed.
+      const overrides = parsed.overrides.filter(
+        (rule) => !DEFAULT_KEYBINDINGS.some((defaultRule) => isSameKeybindingRule(defaultRule, rule)),
       );
-      if (matchingDefaults.length > 0) {
-        yield* Effect.logWarning("default keybinding rule already defined in user config", {
-          path: keybindingsConfigPath,
-          commands: matchingDefaults,
-        });
-      }
-
-      // Startup backfill must never evict persisted user rules: append only
-      // the defaults that fit and skip the rest.
-      const availableSlots = Math.max(0, MAX_KEYBINDINGS_COUNT - customConfig.length);
-      const defaultsToAppend = missingDefaults.slice(0, availableSlots);
-      const skippedDefaults = missingDefaults.slice(availableSlots);
-      if (skippedDefaults.length > 0) {
-        yield* Effect.logWarning("skipping default keybinding backfill at max entries", {
-          path: keybindingsConfigPath,
-          maxEntries: MAX_KEYBINDINGS_COUNT,
-          commands: skippedDefaults.map((rule) => rule.command),
-        });
-      }
-      if (defaultsToAppend.length === 0) {
-        yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
-        return;
-      }
-
-      yield* writeConfigAtomically([...customConfig, ...defaultsToAppend]);
+      yield* Effect.logInfo("migrating keybindings config to the profile format", {
+        path: keybindingsConfigPath,
+        retainedOverrides: overrides.length,
+        discardedDefaults: parsed.overrides.length - overrides.length,
+      });
+      yield* writeConfigAtomically({ ...EMPTY_FILE, overrides });
       yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
     }),
   );
@@ -573,16 +631,13 @@ const make = Effect.gen(function* () {
     const keybindingsConfigFile = path.basename(keybindingsConfigPath);
     const keybindingsConfigPathResolved = path.resolve(keybindingsConfigPath);
 
-    yield* fs.makeDirectory(keybindingsConfigDir, { recursive: true }).pipe(
-      Effect.mapError(
-        (cause) =>
-          new KeybindingsConfigError({
-            configPath: keybindingsConfigPath,
-            detail: "failed to prepare keybindings config directory",
-            cause,
-          }),
-      ),
-    );
+    yield* fs
+      .makeDirectory(keybindingsConfigDir, { recursive: true })
+      .pipe(
+        Effect.mapError((cause) =>
+          configError("failed to prepare keybindings config directory", cause),
+        ),
+      );
 
     const revalidateAndEmitSafely = revalidateAndEmit.pipe(Effect.ignoreCause({ log: true }));
 
@@ -616,7 +671,7 @@ const make = Effect.gen(function* () {
     yield* Ref.set(startedRef, true);
     const startup = Effect.gen(function* () {
       yield* startWatcher;
-      yield* syncDefaultKeybindingsOnStartup;
+      yield* migrateConfigOnStartup;
       yield* Cache.invalidate(resolvedConfigCache, resolvedConfigCacheKey);
       yield* loadConfigStateFromCacheOrDisk;
     });
@@ -633,76 +688,88 @@ const make = Effect.gen(function* () {
   return {
     start,
     ready: Deferred.await(startedDeferred),
-    syncDefaultKeybindingsOnStartup,
+    migrateConfigOnStartup,
     loadConfigState: loadConfigStateFromCacheOrDisk,
     getSnapshot: loadConfigStateFromCacheOrDisk,
     get streamChanges() {
       return Stream.fromPubSub(changesPubSub);
     },
     upsertKeybindingRule: (input) =>
-      upsertSemaphore.withPermits(1)(
+      mutate((file) =>
         Effect.gen(function* () {
-          const customConfig = yield* loadWritableCustomKeybindingsConfig();
           const rule = keybindingRuleFromUpsertInput(input);
           const replaceTarget = replaceTargetFromUpsertInput(input);
-          const nextConfig = [
-            ...customConfig.filter((entry) => {
-              if (replaceTarget) {
-                return (
-                  !isSameKeybindingRule(entry, replaceTarget) && !isSameKeybindingRule(entry, rule)
-                );
-              }
+          const nextOverrides = [
+            ...file.overrides.filter((entry) => {
+              if (replaceTarget && isSameKeybindingRule(entry, replaceTarget)) return false;
               return !isSameKeybindingRule(entry, rule);
             }),
             rule,
           ];
-          const cappedConfig =
-            nextConfig.length > MAX_KEYBINDINGS_COUNT
-              ? nextConfig.slice(-MAX_KEYBINDINGS_COUNT)
-              : nextConfig;
-          if (nextConfig.length > MAX_KEYBINDINGS_COUNT) {
+          if (nextOverrides.length > MAX_KEYBINDINGS_COUNT) {
             yield* Effect.logWarning("truncating keybindings config to max entries", {
               path: keybindingsConfigPath,
               maxEntries: MAX_KEYBINDINGS_COUNT,
             });
           }
-          yield* writeConfigAtomically(cappedConfig);
-          const nextResolved = mergeWithDefaultKeybindings(
-            compileResolvedKeybindingsConfig(cappedConfig),
-          );
-          yield* Cache.set(resolvedConfigCache, resolvedConfigCacheKey, {
-            keybindings: nextResolved,
-            issues: [],
-          });
-          yield* emitChange({
-            keybindings: nextResolved,
-            issues: [],
-          });
-          return nextResolved;
+          return { ...file, overrides: nextOverrides.slice(-MAX_KEYBINDINGS_COUNT) };
         }),
       ),
     removeKeybindingRule: (input) =>
-      upsertSemaphore.withPermits(1)(
-        Effect.gen(function* () {
-          const customConfig = yield* loadWritableCustomKeybindingsConfig();
-          const target = keybindingRuleFromRemoveInput(input);
-          const nextConfig = customConfig.filter((entry) => !isSameKeybindingRule(entry, target));
-          yield* writeConfigAtomically(nextConfig);
-          const nextResolved = mergeWithDefaultKeybindings(
-            compileResolvedKeybindingsConfig(nextConfig),
-          );
-          yield* Cache.set(resolvedConfigCache, resolvedConfigCacheKey, {
-            keybindings: nextResolved,
-            issues: [],
-          });
-          yield* emitChange({
-            keybindings: nextResolved,
-            issues: [],
-          });
-          return nextResolved;
-        }),
+      mutate((file) => {
+        const target = keybindingRuleFromRemoveInput(input);
+        return Effect.succeed({
+          ...file,
+          overrides: file.overrides.filter((entry) => !isSameKeybindingRule(entry, target)),
+        });
+      }),
+    setActiveProfile: (profileId) =>
+      mutate((file) =>
+        knowsProfile(file, profileId)
+          ? Effect.succeed({ ...file, profileId })
+          : Effect.fail(configError(`unknown keybinding profile "${profileId}"`)),
       ),
+    upsertProfile: ({ profile, activate }) =>
+      mutate((file) => {
+        if (isBuiltInKeybindingProfileId(profile.id)) {
+          return Effect.fail(
+            configError(`"${profile.id}" is a built-in profile and cannot be replaced`),
+          );
+        }
+        const existing = file.profiles.some((entry) => entry.id === profile.id);
+        if (!existing && file.profiles.length >= MAX_KEYBINDING_PROFILES_COUNT) {
+          return Effect.fail(
+            configError(`cannot define more than ${MAX_KEYBINDING_PROFILES_COUNT} profiles`),
+          );
+        }
+        const profiles = existing
+          ? file.profiles.map((entry) => (entry.id === profile.id ? profile : entry))
+          : [...file.profiles, profile];
+        return Effect.succeed({
+          ...file,
+          profiles,
+          ...(activate === true ? { profileId: profile.id } : {}),
+        });
+      }),
+    removeProfile: (profileId) =>
+      mutate((file) => {
+        if (isBuiltInKeybindingProfileId(profileId)) {
+          return Effect.fail(configError(`"${profileId}" is a built-in profile and cannot be removed`));
+        }
+        const profiles = file.profiles.filter((entry) => entry.id !== profileId);
+        if (profiles.length === file.profiles.length) {
+          return Effect.fail(configError(`unknown keybinding profile "${profileId}"`));
+        }
+        return Effect.succeed({
+          ...file,
+          profiles,
+          // Deleting the active profile must not leave the config pointing at
+          // something that no longer exists.
+          ...(file.profileId === profileId ? { profileId: DEFAULT_KEYBINDING_PROFILE_ID } : {}),
+        });
+      }),
   } satisfies Keybindings["Service"];
 });
 
 export const layer = Layer.effect(Keybindings, make);
+

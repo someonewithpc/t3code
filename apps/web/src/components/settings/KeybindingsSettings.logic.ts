@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
+  KEYBINDING_FOCUS_IDENTIFIERS,
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
 
@@ -30,7 +31,15 @@ export interface KeybindingRow {
 export type WhenVariableOption = string;
 export type KeybindingCommandOption = KeybindingCommand;
 
-const CORE_WHEN_VARIABLES = ["terminalFocus", "terminalOpen", "true", "false"] as const;
+// Focus variables are listed explicitly because the default profile binds none
+// of them; without this they would read as unknown while editing an emacs rule.
+const CORE_WHEN_VARIABLES = [
+  "terminalFocus",
+  "terminalOpen",
+  ...KEYBINDING_FOCUS_IDENTIFIERS,
+  "true",
+  "false",
+] as const;
 
 const DEFAULT_WHEN_VARIABLES = new Set<string>(CORE_WHEN_VARIABLES);
 for (const binding of DEFAULT_RESOLVED_KEYBINDINGS) {
@@ -90,21 +99,39 @@ export function parseWhenExpressionDraft(
   return { ok: true, value: ast };
 }
 
-function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
+function isSameResolvedBinding(
+  left: ResolvedKeybindingRule,
+  right: ResolvedKeybindingRule,
+): boolean {
+  return (
+    left.command === right.command &&
+    shortcutToKeybindingInput(left.shortcut) === shortcutToKeybindingInput(right.shortcut) &&
+    whenAstToExpression(left.whenAst) === whenAstToExpression(right.whenAst)
+  );
+}
+
+/**
+ * Rules the user wrote are "Custom" and can be edited or removed; everything
+ * else came from the active profile and is "Default". `overrides` is what the
+ * server read out of the config file, so this stays correct whichever profile
+ * is active. It falls back to the stock defaults for servers that predate
+ * profiles and do not send it.
+ */
+function sourceForBinding(
+  binding: ResolvedKeybindingRule,
+  overrides: ResolvedKeybindingsConfig | null,
+): KeybindingSource {
   if (String(binding.command).startsWith("script.")) {
     return "Project";
   }
 
-  const bindingKey = shortcutToKeybindingInput(binding.shortcut);
-  const bindingWhen = whenAstToExpression(binding.whenAst);
-  const isDefault = DEFAULT_RESOLVED_KEYBINDINGS.some(
-    (entry) =>
-      entry.command === binding.command &&
-      shortcutToKeybindingInput(entry.shortcut) === bindingKey &&
-      whenAstToExpression(entry.whenAst) === bindingWhen,
-  );
+  if (overrides) {
+    return overrides.some((entry) => isSameResolvedBinding(entry, binding)) ? "Custom" : "Default";
+  }
 
-  return isDefault ? "Default" : "Custom";
+  return DEFAULT_RESOLVED_KEYBINDINGS.some((entry) => isSameResolvedBinding(entry, binding))
+    ? "Default"
+    : "Custom";
 }
 
 function defaultBindingForBinding(
@@ -157,6 +184,7 @@ export function keybindingConflictLabels(
 export function buildKeybindingRows(
   keybindings: ResolvedKeybindingsConfig,
   query: string,
+  overrides: ResolvedKeybindingsConfig | null = null,
 ): ReadonlyArray<KeybindingRow> {
   const normalizedQuery = query.trim().toLowerCase();
   const rows = keybindings.map((binding, index) => {
@@ -168,7 +196,7 @@ export function buildKeybindingRows(
       command: binding.command,
       key,
       when,
-      source: sourceForBinding(binding),
+      source: sourceForBinding(binding, overrides),
       defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
       defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
       binding,

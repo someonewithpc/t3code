@@ -188,6 +188,11 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "keybinding-profile",
+    title: "Keybinding profile",
+    to: "/settings/keybindings",
+  },
+  {
     id: "keybindings",
     title: "Keybindings",
     to: "/settings/keybindings",

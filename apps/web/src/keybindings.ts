@@ -1,5 +1,6 @@
 import {
   type KeybindingCommand,
+  type ResolvedKeybindingRule,
   type KeybindingShortcut,
   type KeybindingWhenNode,
   MODEL_PICKER_JUMP_KEYBINDING_COMMANDS,
@@ -8,6 +9,7 @@ import {
   type ModelPickerJumpKeybindingCommand,
   type ThreadJumpKeybindingCommand,
 } from "@t3tools/contracts";
+import { keybindingWhenSpecificity } from "@t3tools/shared/keybindings";
 import { isMacPlatform } from "./lib/utils";
 
 export interface ShortcutEventLike {
@@ -32,6 +34,9 @@ export interface ShortcutMatchContext {
   terminalOpen: boolean;
   previewFocus: boolean;
   previewOpen: boolean;
+  editableFocus: boolean;
+  textInputFocus: boolean;
+  composerFocus: boolean;
   [key: string]: boolean;
 }
 
@@ -126,6 +131,9 @@ function resolveContext(options: ShortcutMatchOptions | undefined): ShortcutMatc
     terminalOpen: false,
     previewFocus: false,
     previewOpen: false,
+    editableFocus: false,
+    textInputFocus: false,
+    composerFocus: false,
     ...options?.context,
   };
 }
@@ -167,6 +175,11 @@ function shortcutConflictKey(shortcut: KeybindingShortcut, platform = navigator.
   ].join("|");
 }
 
+/**
+ * The shortcut that would actually fire `command` in the given context — that
+ * is, the one that wins its chord. Labels in menus and settings therefore show
+ * what pressing the key really does.
+ */
 function findEffectiveShortcutForCommand(
   keybindings: ResolvedKeybindingsConfig,
   command: KeybindingCommand,
@@ -174,25 +187,26 @@ function findEffectiveShortcutForCommand(
 ): KeybindingShortcut | null {
   const platform = resolvePlatform(options);
   const context = resolveContext(options);
-  const claimedShortcuts = new Set<string>();
+  const winnerByChord = new Map<string, ResolvedKeybindingRule>();
 
-  for (let index = keybindings.length - 1; index >= 0; index -= 1) {
-    const binding = keybindings[index];
+  for (const binding of keybindings) {
     if (!binding) continue;
     if (!matchesWhenClause(binding.whenAst, context)) continue;
-
-    const conflictKey = shortcutConflictKey(binding.shortcut, platform);
-    if (claimedShortcuts.has(conflictKey)) {
-      continue;
-    }
-
-    claimedShortcuts.add(conflictKey);
-    if (binding.command === command) {
-      return binding.shortcut;
+    const chord = shortcutConflictKey(binding.shortcut, platform);
+    const current = winnerByChord.get(chord);
+    if (
+      !current ||
+      keybindingWhenSpecificity(binding.whenAst) >= keybindingWhenSpecificity(current.whenAst)
+    ) {
+      winnerByChord.set(chord, binding);
     }
   }
 
-  return null;
+  let shortcut: KeybindingShortcut | null = null;
+  for (const binding of winnerByChord.values()) {
+    if (binding.command === command) shortcut = binding.shortcut;
+  }
+  return shortcut;
 }
 
 function matchesCommandShortcut(
@@ -212,14 +226,23 @@ export function resolveShortcutCommand(
   const platform = resolvePlatform(options);
   const context = resolveContext(options);
 
-  for (let index = keybindings.length - 1; index >= 0; index -= 1) {
-    const binding = keybindings[index];
+  let winner: KeybindingCommand | null = null;
+  let winningSpecificity = -1;
+
+  // Later rules still win ties, which keeps user overrides on top of the
+  // profile they extend; a more specific `when` outranks position entirely.
+  for (const binding of keybindings) {
     if (!binding) continue;
     if (!matchesWhenClause(binding.whenAst, context)) continue;
     if (!matchesShortcut(event, binding.shortcut, platform)) continue;
-    return binding.command;
+    const specificity = keybindingWhenSpecificity(binding.whenAst);
+    if (specificity >= winningSpecificity) {
+      winningSpecificity = specificity;
+      winner = binding.command;
+    }
   }
-  return null;
+
+  return winner;
 }
 
 function formatShortcutKeyLabel(key: string): string {

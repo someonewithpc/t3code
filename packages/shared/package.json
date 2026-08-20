@@ -167,6 +167,10 @@
       "types": "./src/keybindings.ts",
       "import": "./src/keybindings.ts"
     },
+    "./textEditing": {
+      "types": "./src/textEditing.ts",
+      "import": "./src/textEditing.ts"
+    },
     "./composerTrigger": {
       "types": "./src/composerTrigger.ts",
       "import": "./src/composerTrigger.ts"

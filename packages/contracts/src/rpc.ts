@@ -157,8 +157,12 @@ import {
   ServerProviderUpdateError,
   ServerProviderUpdateInput,
   ServerLifecycleStreamEvent,
+  ServerKeybindingProfileResult,
   ServerRemoveKeybindingInput,
+  ServerRemoveKeybindingProfileInput,
   ServerRemoveKeybindingResult,
+  ServerSetKeybindingProfileInput,
+  ServerUpsertKeybindingProfileInput,
   ServerProviderUpdatedPayload,
   ServerSelfUpdateError,
   ServerSelfUpdateInput,
@@ -260,6 +264,9 @@ export const WS_METHODS = {
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
   serverUpsertKeybinding: "server.upsertKeybinding",
   serverRemoveKeybinding: "server.removeKeybinding",
+  serverSetKeybindingProfile: "server.setKeybindingProfile",
+  serverUpsertKeybindingProfile: "server.upsertKeybindingProfile",
+  serverRemoveKeybindingProfile: "server.removeKeybindingProfile",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
   serverDiscoverSourceControl: "server.discoverSourceControl",
@@ -326,6 +333,30 @@ export const WsServerRemoveKeybindingRpc = Rpc.make(WS_METHODS.serverRemoveKeybi
   success: ServerRemoveKeybindingResult,
   error: Schema.Union([KeybindingsConfigError, EnvironmentAuthorizationError]),
 });
+
+export const WsServerSetKeybindingProfileRpc = Rpc.make(WS_METHODS.serverSetKeybindingProfile, {
+  payload: ServerSetKeybindingProfileInput,
+  success: ServerKeybindingProfileResult,
+  error: Schema.Union([KeybindingsConfigError, EnvironmentAuthorizationError]),
+});
+
+export const WsServerUpsertKeybindingProfileRpc = Rpc.make(
+  WS_METHODS.serverUpsertKeybindingProfile,
+  {
+    payload: ServerUpsertKeybindingProfileInput,
+    success: ServerKeybindingProfileResult,
+    error: Schema.Union([KeybindingsConfigError, EnvironmentAuthorizationError]),
+  },
+);
+
+export const WsServerRemoveKeybindingProfileRpc = Rpc.make(
+  WS_METHODS.serverRemoveKeybindingProfile,
+  {
+    payload: ServerRemoveKeybindingProfileInput,
+    success: ServerKeybindingProfileResult,
+    error: Schema.Union([KeybindingsConfigError, EnvironmentAuthorizationError]),
+  },
+);
 
 export const WsServerProbeRpc = Rpc.make(WS_METHODS.serverProbe, {
   payload: Schema.Struct({}),
@@ -991,6 +1022,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerUpdateServerWithProgressRpc,
   WsServerUpsertKeybindingRpc,
   WsServerRemoveKeybindingRpc,
+  WsServerSetKeybindingProfileRpc,
+  WsServerUpsertKeybindingProfileRpc,
+  WsServerRemoveKeybindingProfileRpc,
   WsServerGetSettingsRpc,
   WsServerUpdateSettingsRpc,
   WsServerDiscoverSourceControlRpc,

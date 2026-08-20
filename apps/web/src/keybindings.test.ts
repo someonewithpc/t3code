@@ -642,7 +642,7 @@ describe("cross-command precedence", () => {
     );
   });
 
-  it("still lets a later global rule win when both rules match", () => {
+  it("lets the focus-scoped rule win over a later unscoped one", () => {
     const keybindings = compile([
       {
         shortcut: modShortcut("n"),
@@ -652,12 +652,42 @@ describe("cross-command precedence", () => {
       { shortcut: modShortcut("n"), command: "chat.new" },
     ]);
 
-    assert.isFalse(
+    assert.isTrue(
       isTerminalNewShortcut(event({ key: "n", ctrlKey: true }), keybindings, {
         platform: "Linux",
         context: { terminalFocus: true },
       }),
     );
+    assert.isFalse(
+      isChatNewShortcut(event({ key: "n", ctrlKey: true }), keybindings, {
+        platform: "Linux",
+        context: { terminalFocus: true },
+      }),
+    );
+    // Away from the terminal the scoped rule no longer applies, so the
+    // unscoped one takes the chord.
+    assert.isTrue(
+      isChatNewShortcut(event({ key: "n", ctrlKey: true }), keybindings, {
+        platform: "Linux",
+        context: { terminalFocus: false },
+      }),
+    );
+  });
+
+  it("breaks ties between equally specific rules on config order", () => {
+    const keybindings = compile([
+      {
+        shortcut: modShortcut("n"),
+        command: "terminal.new",
+        whenAst: whenIdentifier("terminalFocus"),
+      },
+      {
+        shortcut: modShortcut("n"),
+        command: "chat.new",
+        whenAst: whenIdentifier("terminalFocus"),
+      },
+    ]);
+
     assert.isTrue(
       isChatNewShortcut(event({ key: "n", ctrlKey: true }), keybindings, {
         platform: "Linux",
