@@ -27,7 +27,14 @@ import {
   keybindingValueForCommand,
   decodeProjectScriptKeybindingRule,
 } from "~/lib/projectScriptKeybindings";
-import { keybindingFromKeyboardEvent } from "~/components/settings/KeybindingsSettings.logic";
+import {
+  keybindingFromKeyboardEvent,
+  setKeybindingStep,
+} from "~/components/settings/KeybindingsSettings.logic";
+import {
+  type KeybindingStepCapture,
+  KeybindingStepsEditor,
+} from "~/components/settings/KeybindingStepsEditor";
 import { commandForProjectScript, nextProjectScriptId } from "~/projectScripts";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useComposerMenuState } from "./chat/useComposerMenuState";
@@ -302,6 +309,7 @@ function ProjectScriptEditorForm({
   const [runOnSettle, setRunOnSettle] = useState(request.initial.runOnSettle);
   const [stopOnSettle, setStopOnSettle] = useState(request.initial.stopOnSettle ?? false);
   const [keybinding, setKeybinding] = useState(request.initial.keybinding ?? "");
+  const [recordingStep, setRecordingStep] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState(request.initial.previewUrl ?? "");
   const [autoOpenPreview, setAutoOpenPreview] = useState(request.initial.autoOpenPreview);
   const [isSaving, setIsSaving] = useState(false);
@@ -326,23 +334,24 @@ function ProjectScriptEditorForm({
     onClose();
   };
 
-  const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!readEnvironmentScope(environmentId, editScope)) return;
-    if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Tab") return;
+  const captureKeybinding = (
+    event: KeyboardEvent<HTMLInputElement>,
+    step: number,
+  ): KeybindingStepCapture => {
+    if (!readEnvironmentScope(environmentId, editScope)) return null;
+    if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return null;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return null;
+    if (event.key === "Tab") return null;
     const hasModifier = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
     // Leave bare Escape unhandled so it keeps dismissing the dialog.
-    if (event.key === "Escape" && !hasModifier) return;
+    if (event.key === "Escape" && !hasModifier) return null;
     event.preventDefault();
     event.stopPropagation();
-    if ((event.key === "Backspace" || event.key === "Delete") && !hasModifier) {
-      setKeybinding("");
-      return;
-    }
     const next = keybindingFromKeyboardEvent(event, navigator.platform);
-    if (!next) return;
-    setKeybinding(next);
+    if (!next) return null;
+    setKeybinding(setKeybindingStep(keybinding, step, next));
+    setRecordingStep(null);
+    return "recorded";
   };
 
   const submit = async (event: FormEvent) => {
@@ -509,19 +518,22 @@ function ProjectScriptEditorForm({
               <Label htmlFor="script-keybinding">
                 <T>Keybinding</T>
               </Label>
-              <Input
-                data-keybinding-capture=""
-                disabled={!canWriteSettings}
-                id="script-keybinding"
-                placeholder={gt`Press shortcut`}
+              <KeybindingStepsEditor
                 value={keybinding}
-                readOnly
-                onKeyDown={captureKeybinding}
+                recordingStep={recordingStep}
+                label={null}
+                placeholder={gt`Press shortcut`}
+                minSteps={0}
+                disabled={!canWriteSettings}
+                fieldId="script-keybinding"
+                onRecordingStepChange={setRecordingStep}
+                onRecorderKeyDown={captureKeybinding}
+                onChange={setKeybinding}
               />
               <p className="text-xs text-muted-foreground">
                 <T>
-                  Press a shortcut. Use <code>Backspace</code> to clear. Shortcuts are
-                  environment-wide. Projects using the same action share its shortcut.
+                  Press a shortcut, then + to add keys for a sequence such as <code>ctrl+x h</code>.
+                  Shortcuts are environment-wide. Projects using the same action share its shortcut.
                 </T>
               </p>
             </div>

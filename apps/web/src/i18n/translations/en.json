@@ -1,4 +1,40 @@
 {
+  "37e5626f26cd21c8": [
+    "Press a shortcut, then + to add keys for a sequence such as ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Shortcuts are environment-wide. Projects using the same action share its shortcut."
+  ],
+  "037a0d6e504e45c4": [["keys"], " is undefined"],
+  "2761598ab70fe0b1": "Add a key to the shortcut",
+  "e0d66dcadae0b77a": ["Add a key to the shortcut for ", ["command"]],
+  "e3c55a589a37b325": "Add key",
+  "ace4b289cb3abfd8": ["Key ", ["step"], " of the shortcut"],
+  "65011c61739fbf5a": ["Key ", ["step"], " of the shortcut for ", ["command"]],
+  "45eecf3b4188e445": "Shortcut",
+  "c1f33b0ddc018b02": ["Shortcut for ", ["command"]],
+  "f0cbe7e211d8469d": ["Change key ", ["step"], " of the shortcut: ", ["shortcut"]],
+  "4afc8e4525ca0ad7": [
+    "Change key ",
+    ["step"],
+    " of the shortcut for ",
+    ["command"],
+    ": ",
+    ["shortcut"]
+  ],
+  "892e3477e7595220": ["Remove key ", ["step"], " (", ["shortcut"], ") from the shortcut"],
+  "840052363dea60f8": [
+    "Remove key ",
+    ["step"],
+    " (",
+    ["shortcut"],
+    ") from the shortcut for ",
+    ["command"]
+  ],
+  "ecfde332cd778baf": "Remove key",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread on ", ["machine"]],
@@ -8159,15 +8195,6 @@
   "da1b3bc9635dcdc8": "Actions are project-scoped commands you can run from the top bar or keybindings.",
   "4614a422f1430cd7": "Name",
   "d3502e7db0cdb998": "Keybinding",
-  "86f71ac04d41f95e": [
-    "Press a shortcut. Use ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " to clear. Shortcuts are environment-wide. Projects using the same action share its shortcut."
-  ],
   "ac049cf1be6726fc": "Command",
   "7de9d2f24736adbc": "Preview URL (optional)",
   "70b6c86afbdf0aad": "Open this URL in the in-app preview when this action runs.",

@@ -62,6 +62,18 @@ Each rule requires `key` and `command`, plus an optional `when` condition. Proje
 
 Join modifiers and keys with `+` (`mod`, `cmd`/`meta`, `ctrl`/`control`, `alt`/`option`, `shift`).
 
+### Key sequences
+
+Separate keys with a space to bind a sequence of up to four keys, like Emacs prefix keys. With `ctrl+x ctrl+b`, press Ctrl+X, then Ctrl+B. Spaces next to a `+` do not split keys, so `ctrl + x` is still one key.
+
+```json
+{ "key": "ctrl+x ctrl+b", "command": "sidebar.toggle", "when": "!terminalFocus" }
+```
+
+After the first key, a small notice shows the keys pressed so far, and T3 Code waits for the next one with no timeout. A key that does not continue any sequence cancels it and shows that the sequence is undefined. Escape, a click, or moving focus also cancels. Keep `!terminalFocus` if the shell should still receive the first key.
+
+To record a sequence in Settings, record the first key, then press **+** beside it for each further key. Each key has its own remove button, and clicking a key records it again. The same controls set an action's shortcut. Settings warns when one shortcut's keys start another's. Sequences run in the app window only. A focused desktop browser or HTML preview, and clients older than this feature, ignore them.
+
 ### When conditions
 
 Available context keys: `terminalFocus`, `terminalOpen`, `previewFocus`, `previewOpen`, `rightPanelOpen`, `modelPickerOpen`, `usagePageOpen`, `composerFocus`, `draftThreadRoute`, `turnRunning`, `composerEmpty`, `editableFocus`, `isWeb`, `isDesktop`. Unknown keys evaluate to `false`.
@@ -76,7 +88,7 @@ Combine with `!`, `&&`, `||`, and parentheses:
 
 ## Precedence
 
-The last matching rule in `keybindings.json` wins, even across different commands. Place more specific rules after general ones.
+The last matching rule in `keybindings.json` wins, even across different commands. Place more specific rules after general ones. A key that starts an active sequence wins over a single-key rule on the same key, whatever their order.
 
 ## Commands with special behavior
 
