@@ -1,4 +1,26 @@
 {
+  "37e5626f26cd21c8": [
+    "Tryck på ett kortkommando och sedan + för att lägga till tangenter i en sekvens som ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Kortkommandon gäller hela miljön. Projekt som använder samma åtgärd delar dess kortkommando."
+  ],
+  "b1ddd76c03abb149": "{keys} är inte definierat",
+  "adcf8baa2a4c9212": "Lägg till en tangent i kortkommandot",
+  "a6ac3c3455f1021e": "Lägg till en tangent i kortkommandot för {command}",
+  "7e060354b3b6e131": "Lägg till tangent",
+  "dededf43d785f485": "Tangent {step} i kortkommandot",
+  "df8f5a6f8023b746": "Tangent {step} i kortkommandot för {command}",
+  "f88743e11dcbaabb": "Kortkommando",
+  "b533dc98c2847d16": "Kortkommando för {command}",
+  "f9ac41ff09aedb9b": "Ändra tangent {step} i kortkommandot: {shortcut}",
+  "3673a7421ef04587": "Ändra tangent {step} i kortkommandot för {command}: {shortcut}",
+  "3ee7d2d50ff4d39c": "Ta bort tangent {step} ({shortcut}) från kortkommandot",
+  "d0926f8b34820a6a": "Ta bort tangent {step} ({shortcut}) från kortkommandot för {command}",
+  "17659384214f32ec": "Ta bort tangent",
   "4bcfa3b976a421cf": "Sidochatt",
   "23be753133ae6950": "Tråd",
   "0001ae5846061bb6": "Tråd på {machine}",
@@ -2781,15 +2803,6 @@
   "da1b3bc9635dcdc8": "Åtgärder är projektspecifika kommandon som du kan köra från det övre fältet eller med kortkommandon.",
   "4614a422f1430cd7": "Namn",
   "d3502e7db0cdb998": "Kortkommando",
-  "86f71ac04d41f95e": [
-    "Tryck på ett kortkommando. Använd ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " för att rensa. Kortkommandon gäller hela miljön. Projekt som använder samma åtgärd delar dess kortkommando."
-  ],
   "ac049cf1be6726fc": "Kommando",
   "7de9d2f24736adbc": "Förhandsvisnings-URL (valfritt)",
   "70b6c86afbdf0aad": "Öppna den här URL:en i appens förhandsvisning när åtgärden körs.",

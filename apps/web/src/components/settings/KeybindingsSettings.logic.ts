@@ -1,4 +1,5 @@
 import {
+  MAX_KEYBINDING_SEQUENCE_STEPS,
   STATIC_KEYBINDING_COMMANDS,
   type ClientSettings,
   type KeybindingCommand,
@@ -9,18 +10,20 @@ import {
 } from "@t3tools/contracts";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
-  parseKeybindingShortcut,
+  keybindingRuleSteps,
+  parseKeybindingSequence,
   parseKeybindingWhenExpression,
+  splitKeybindingSequence,
   US_SHIFTED_TO_UNSHIFTED_KEYS,
 } from "@t3tools/shared/keybindings";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import {
-  formatShortcutLabel,
+  formatKeybindingStepsLabel,
   shortcutConflictKey,
-  shortcutForContext,
   shortcutKeyFromEvent,
+  stepsForContext,
 } from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
@@ -103,6 +106,10 @@ export function shortcutToKeybindingInput(shortcut: KeybindingShortcut): string 
   return shortcutToKeybindingParts(shortcut).join("+");
 }
 
+function keybindingInputForBinding(binding: ResolvedKeybindingRule): string {
+  return keybindingRuleSteps(binding).map(shortcutToKeybindingInput).join(" ");
+}
+
 export function whenAstToExpression(node: KeybindingWhenNode | undefined): string {
   if (!node) return "";
   switch (node.type) {
@@ -158,12 +165,12 @@ function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
     return source;
   }
 
-  const bindingKey = shortcutToKeybindingInput(binding.shortcut);
+  const bindingKey = keybindingInputForBinding(binding);
   const bindingWhen = whenAstToExpression(binding.whenAst);
   const isDefault = DEFAULT_RESOLVED_KEYBINDINGS.some(
     (entry) =>
       entry.command === binding.command &&
-      shortcutToKeybindingInput(entry.shortcut) === bindingKey &&
+      keybindingInputForBinding(entry) === bindingKey &&
       whenAstToExpression(entry.whenAst) === bindingWhen,
   );
 
@@ -175,13 +182,13 @@ function defaultBindingForBinding(
   binding: ResolvedKeybindingRule,
   keybindings: ResolvedKeybindingsConfig,
 ): ResolvedKeybindingRule | undefined {
-  const bindingKey = shortcutToKeybindingInput(binding.shortcut);
+  const bindingKey = keybindingInputForBinding(binding);
   const bindingWhen = whenAstToExpression(binding.whenAst);
   const isBound = (entry: ResolvedKeybindingRule) =>
     keybindings.some(
       (other) =>
         other.command === entry.command &&
-        shortcutToKeybindingInput(other.shortcut) === shortcutToKeybindingInput(entry.shortcut) &&
+        keybindingInputForBinding(other) === keybindingInputForBinding(entry) &&
         [whenAstToExpression(entry.whenAst), "false"].includes(whenAstToExpression(other.whenAst)),
     );
   // An edited row does not record which default it replaced; a default the command still has,
@@ -194,14 +201,13 @@ function defaultBindingForBinding(
     DEFAULT_RESOLVED_KEYBINDINGS.find(
       (entry) =>
         entry.command === binding.command &&
-        shortcutToKeybindingInput(entry.shortcut) === bindingKey &&
+        keybindingInputForBinding(entry) === bindingKey &&
         whenAstToExpression(entry.whenAst) === bindingWhen,
     ) ??
     (bindingWhen === "false"
       ? DEFAULT_RESOLVED_KEYBINDINGS.find(
           (entry) =>
-            entry.command === binding.command &&
-            shortcutToKeybindingInput(entry.shortcut) === bindingKey,
+            entry.command === binding.command && keybindingInputForBinding(entry) === bindingKey,
         )
       : undefined) ??
     findDefault(
@@ -228,15 +234,21 @@ export function keybindingConflictLabels(
   resolve: MessageResolver = m,
 ): ReadonlyArray<string> {
   if (input.key.trim().length === 0) return [];
-  const shortcut = parseKeybindingShortcut(input.key);
-  if (!shortcut) return [];
+  const steps = parseKeybindingSequence(input.key);
+  if (!steps) return [];
   // Compare resolved chords so mod+k and ctrl+k collide where mod is Ctrl.
-  const conflictKey = shortcutConflictKey(shortcut, platform);
+  const conflictKeys = steps.map((step) => shortcutConflictKey(step, platform));
+  // Equal keys collide, and so does a key that is a prefix of the other's sequence.
+  const sharesPrefix = (candidate: ResolvedKeybindingRule) =>
+    keybindingRuleSteps(candidate).every(
+      (step, index) =>
+        index >= conflictKeys.length || shortcutConflictKey(step, platform) === conflictKeys[index],
+    );
   const conflicts: Array<string> = [];
   for (const candidate of rows) {
     if (
       candidate.id !== input.rowId &&
-      shortcutConflictKey(candidate.binding.shortcut, platform) === conflictKey &&
+      sharesPrefix(candidate.binding) &&
       conflictsWithWhen(candidate.when, input.when)
     ) {
       conflicts.push(commandLabel(candidate.command, resolve));
@@ -307,18 +319,29 @@ export function buildKeybindingRows(
   const modifierModes =
     sendShortcut === "mod-enter-multiline" ? [false, true] : [sendShortcut === "mod-enter"];
   const previewLabels = keybindings.map(() => new Set<string>());
+  const stepsKey = (steps: ReadonlyArray<KeybindingShortcut>) =>
+    steps.map((step) => shortcutConflictKey(step, platform)).join(" ");
   for (const composerRequiresModifier of modifierModes) {
+    // A prefix key shadows a shorter binding on the same keys, whatever the rule order.
     const laterBindings = new Set<string>();
+    for (const binding of keybindings) {
+      const when = whenAstToExpression(binding.whenAst);
+      if (when === "false") continue;
+      const steps = keybindingRuleSteps(binding);
+      for (let length = 1; length < steps.length; length += 1) {
+        laterBindings.add(`${stepsKey(steps.slice(0, length))}:${when === "true" ? "" : when}`);
+      }
+    }
     for (let index = keybindings.length - 1; index >= 0; index--) {
       const binding = keybindings[index]!;
       const when = whenAstToExpression(binding.whenAst);
       if (when === "false") continue;
-      const shortcut = shortcutForContext(binding, { composerRequiresModifier });
-      const key = shortcutConflictKey(shortcut, platform);
+      const steps = stepsForContext(binding, { composerRequiresModifier });
+      const key = stepsKey(steps);
       const conditionKey = `${key}:${when === "true" ? "" : when}`;
       // Distinct conditions may still apply in other focus contexts.
       if (!laterBindings.has(`${key}:`) && !laterBindings.has(conditionKey)) {
-        previewLabels[index]!.add(formatShortcutLabel(shortcut, platform));
+        previewLabels[index]!.add(formatKeybindingStepsLabel(steps, platform));
       }
       laterBindings.add(conditionKey);
     }
@@ -326,7 +349,7 @@ export function buildKeybindingRows(
   const rowsById = new Map<string, KeybindingRow>();
   for (const [index, binding] of keybindings.entries()) {
     const defaultBinding = defaultBindingForBinding(binding, keybindings);
-    const key = shortcutToKeybindingInput(binding.shortcut);
+    const key = keybindingInputForBinding(binding);
     const when = whenAstToExpression(binding.whenAst);
     const id = keybindingRowId(binding.command, key, when);
     rowsById.set(id, {
@@ -338,8 +361,8 @@ export function buildKeybindingRows(
       isUnassigned:
         when === "false" &&
         defaultBinding !== undefined &&
-        key === shortcutToKeybindingInput(defaultBinding.shortcut),
-      defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
+        key === keybindingInputForBinding(defaultBinding),
+      defaultKey: defaultBinding ? keybindingInputForBinding(defaultBinding) : null,
       defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
       binding,
       conflicts: [],
@@ -637,4 +660,23 @@ export function keybindingFromKeyboardEvent(
   if (event.shiftKey) parts.push("shift");
   parts.push(keyToken);
   return parts.join("+");
+}
+
+export function canAddKeybindingStep(key: string): boolean {
+  const count = splitKeybindingSequence(key).length;
+  return count > 0 && count < MAX_KEYBINDING_SEQUENCE_STEPS;
+}
+
+/** Replaces the chord at `index`, or appends it when `index` is the step count. */
+export function setKeybindingStep(key: string, index: number, chord: string): string {
+  const steps = splitKeybindingSequence(key);
+  if (index > steps.length || index >= MAX_KEYBINDING_SEQUENCE_STEPS) return key;
+  steps[index] = chord;
+  return steps.join(" ");
+}
+
+export function removeKeybindingStep(key: string, index: number): string {
+  return splitKeybindingSequence(key)
+    .filter((_, stepIndex) => stepIndex !== index)
+    .join(" ");
 }

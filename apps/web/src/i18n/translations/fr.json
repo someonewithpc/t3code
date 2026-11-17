@@ -1,4 +1,26 @@
 {
+  "37e5626f26cd21c8": [
+    "Appuyez sur un raccourci, puis sur + pour ajouter des touches et former une séquence comme ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Les raccourcis s’appliquent à tout l’environnement. Les projets qui utilisent la même action partagent son raccourci."
+  ],
+  "b1ddd76c03abb149": "{keys} n’est pas défini",
+  "adcf8baa2a4c9212": "Ajouter une touche au raccourci",
+  "a6ac3c3455f1021e": "Ajouter une touche au raccourci de {command}",
+  "7e060354b3b6e131": "Ajouter une touche",
+  "dededf43d785f485": "Touche {step} du raccourci",
+  "df8f5a6f8023b746": "Touche {step} du raccourci de {command}",
+  "f88743e11dcbaabb": "Raccourci",
+  "b533dc98c2847d16": "Raccourci de {command}",
+  "f9ac41ff09aedb9b": "Modifier la touche {step} du raccourci : {shortcut}",
+  "3673a7421ef04587": "Modifier la touche {step} du raccourci de {command} : {shortcut}",
+  "3ee7d2d50ff4d39c": "Retirer la touche {step} ({shortcut}) du raccourci",
+  "d0926f8b34820a6a": "Retirer la touche {step} ({shortcut}) du raccourci de {command}",
+  "17659384214f32ec": "Retirer la touche",
   "4bcfa3b976a421cf": "Discussion annexe",
   "23be753133ae6950": "Fil",
   "0001ae5846061bb6": "Fil sur {machine}",
@@ -2781,15 +2803,6 @@
   "da1b3bc9635dcdc8": "Les actions sont des commandes propres au projet que vous pouvez lancer depuis la barre supérieure ou des raccourcis clavier.",
   "4614a422f1430cd7": "Nom",
   "d3502e7db0cdb998": "Raccourci clavier",
-  "86f71ac04d41f95e": [
-    "Appuyez sur un raccourci. Utilisez ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " pour l’effacer. Les raccourcis s’appliquent à tout l’environnement. Les projets qui utilisent la même action partagent son raccourci."
-  ],
   "ac049cf1be6726fc": "Commande",
   "7de9d2f24736adbc": "URL d’aperçu (facultatif)",
   "70b6c86afbdf0aad": "Ouvrir cette URL dans l’aperçu intégré quand cette action s’exécute.",

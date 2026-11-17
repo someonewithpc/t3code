@@ -1,4 +1,26 @@
 {
+  "37e5626f26cd21c8": [
+    "Pulsa un atajo y luego + para añadir teclas a una secuencia como ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Los atajos se aplican a todo el entorno. Los proyectos que usan la misma acción comparten su atajo."
+  ],
+  "b1ddd76c03abb149": "{keys} no está definido",
+  "adcf8baa2a4c9212": "Añadir una tecla al atajo",
+  "a6ac3c3455f1021e": "Añadir una tecla al atajo de {command}",
+  "7e060354b3b6e131": "Añadir tecla",
+  "dededf43d785f485": "Tecla {step} del atajo",
+  "df8f5a6f8023b746": "Tecla {step} del atajo de {command}",
+  "f88743e11dcbaabb": "Atajo",
+  "b533dc98c2847d16": "Atajo de {command}",
+  "f9ac41ff09aedb9b": "Cambiar la tecla {step} del atajo: {shortcut}",
+  "3673a7421ef04587": "Cambiar la tecla {step} del atajo de {command}: {shortcut}",
+  "3ee7d2d50ff4d39c": "Quitar la tecla {step} ({shortcut}) del atajo",
+  "d0926f8b34820a6a": "Quitar la tecla {step} ({shortcut}) del atajo de {command}",
+  "17659384214f32ec": "Quitar tecla",
   "4bcfa3b976a421cf": "Chat lateral",
   "23be753133ae6950": "Hilo",
   "0001ae5846061bb6": "Hilo en {machine}",
@@ -2781,15 +2803,6 @@
   "da1b3bc9635dcdc8": "Las acciones son comandos del proyecto que puedes ejecutar desde la barra superior o con atajos de teclado.",
   "4614a422f1430cd7": "Nombre",
   "d3502e7db0cdb998": "Atajo de teclado",
-  "86f71ac04d41f95e": [
-    "Pulsa un atajo. Usa ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " para borrarlo. Los atajos se aplican a todo el entorno. Los proyectos que usan la misma acción comparten su atajo."
-  ],
   "ac049cf1be6726fc": "Comando",
   "7de9d2f24736adbc": "URL de vista previa (opcional)",
   "70b6c86afbdf0aad": "Abre esta URL en la vista previa de la app cuando se ejecute esta acción.",

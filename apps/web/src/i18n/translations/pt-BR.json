@@ -1,4 +1,26 @@
 {
+  "37e5626f26cd21c8": [
+    "Pressione um atalho e depois + para adicionar teclas a uma sequência como ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Os atalhos valem para todo o ambiente. Projetos que usam a mesma ação compartilham o atalho."
+  ],
+  "b1ddd76c03abb149": "{keys} não está definido",
+  "adcf8baa2a4c9212": "Adicionar uma tecla ao atalho",
+  "a6ac3c3455f1021e": "Adicionar uma tecla ao atalho de {command}",
+  "7e060354b3b6e131": "Adicionar tecla",
+  "dededf43d785f485": "Tecla {step} do atalho",
+  "df8f5a6f8023b746": "Tecla {step} do atalho de {command}",
+  "f88743e11dcbaabb": "Atalho",
+  "b533dc98c2847d16": "Atalho de {command}",
+  "f9ac41ff09aedb9b": "Alterar a tecla {step} do atalho: {shortcut}",
+  "3673a7421ef04587": "Alterar a tecla {step} do atalho de {command}: {shortcut}",
+  "3ee7d2d50ff4d39c": "Remover a tecla {step} ({shortcut}) do atalho",
+  "d0926f8b34820a6a": "Remover a tecla {step} ({shortcut}) do atalho de {command}",
+  "17659384214f32ec": "Remover tecla",
   "4bcfa3b976a421cf": "Chat paralelo",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread em {machine}",
@@ -2781,15 +2803,6 @@
   "da1b3bc9635dcdc8": "Ações são comandos do projeto que você pode executar pela barra superior ou por atalhos de teclado.",
   "4614a422f1430cd7": "Nome",
   "d3502e7db0cdb998": "Atalho de teclado",
-  "86f71ac04d41f95e": [
-    "Pressione um atalho. Use ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " para limpar. Os atalhos valem para todo o ambiente. Projetos que usam a mesma ação compartilham o atalho."
-  ],
   "ac049cf1be6726fc": "Comando",
   "7de9d2f24736adbc": "URL de pré-visualização (opcional)",
   "70b6c86afbdf0aad": "Abre esta URL na pré-visualização do app quando a ação é executada.",

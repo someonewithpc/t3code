@@ -1,4 +1,26 @@
 {
+  "37e5626f26cd21c8": [
+    "Drücke ein Tastenkürzel und dann +, um Tasten für eine Folge wie ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    " hinzuzufügen. Tastenkürzel gelten für die ganze Umgebung. Projekte mit derselben Aktion teilen sich ihr Tastenkürzel."
+  ],
+  "b1ddd76c03abb149": "{keys} ist nicht belegt",
+  "adcf8baa2a4c9212": "Taste zum Tastenkürzel hinzufügen",
+  "a6ac3c3455f1021e": "Taste zum Tastenkürzel für {command} hinzufügen",
+  "7e060354b3b6e131": "Taste hinzufügen",
+  "dededf43d785f485": "Taste {step} des Tastenkürzels",
+  "df8f5a6f8023b746": "Taste {step} des Tastenkürzels für {command}",
+  "f88743e11dcbaabb": "Tastenkürzel",
+  "b533dc98c2847d16": "Tastenkürzel für {command}",
+  "f9ac41ff09aedb9b": "Taste {step} des Tastenkürzels ändern: {shortcut}",
+  "3673a7421ef04587": "Taste {step} des Tastenkürzels für {command} ändern: {shortcut}",
+  "3ee7d2d50ff4d39c": "Taste {step} ({shortcut}) aus dem Tastenkürzel entfernen",
+  "d0926f8b34820a6a": "Taste {step} ({shortcut}) aus dem Tastenkürzel für {command} entfernen",
+  "17659384214f32ec": "Taste entfernen",
   "4bcfa3b976a421cf": "Nebenchat",
   "23be753133ae6950": "Thread",
   "0001ae5846061bb6": "Thread auf {machine}",
@@ -2782,15 +2804,6 @@
   "da1b3bc9635dcdc8": "Aktionen sind projektbezogene Befehle, die du über die obere Leiste oder Tastenkürzel ausführen kannst.",
   "4614a422f1430cd7": "Name",
   "d3502e7db0cdb998": "Tastenkürzel",
-  "86f71ac04d41f95e": [
-    "Drücke ein Tastenkürzel. Mit ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " löschen. Tastenkürzel gelten für die ganze Umgebung. Projekte mit derselben Aktion teilen sich ihr Tastenkürzel."
-  ],
   "ac049cf1be6726fc": "Befehl",
   "7de9d2f24736adbc": "Vorschau-URL (optional)",
   "70b6c86afbdf0aad": "Diese URL in der App-Vorschau öffnen, wenn diese Aktion läuft.",
