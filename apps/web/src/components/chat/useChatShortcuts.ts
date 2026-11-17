@@ -8,6 +8,7 @@ import {
   preventTerminalCloseShortcut,
 } from "../../lib/terminalCloseShortcut";
 import { getTerminalFocusOwner, type TerminalFocusOwner } from "../../lib/terminalFocus";
+import { registerShortcutContext } from "../../shortcuts/dispatcher";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import { isRightPanelShortcutBlockedByContextMenu } from "../../shortcuts/rightPanelShortcuts";
 import type { BranchToolbarHandle } from "../BranchToolbar";
@@ -223,6 +224,11 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
+  const readSequenceContext = useEffectEvent(() =>
+    input.enabled ? input.getShortcutContext(document.activeElement) : {},
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- lends the chat's when-clause context to key sequences, which resolve before this hook's listeners run
+  useEffect(() => registerShortcutContext(readSequenceContext), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble find-dismissal listeners
   useEffect(() => {
     const pane = embedded

@@ -4,6 +4,8 @@ import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { parseKeybindingShortcut } from "@t3tools/shared/keybindings";
+import { formatShortcutLabel } from "~/keybindings";
 import { isMacPlatform } from "~/lib/utils";
 
 vi.mock(import("~/state/session"), async (original) => ({
@@ -110,25 +112,42 @@ describe("project action editor keybinding capture", () => {
     await expect.element(page.getByRole("dialog")).toBeVisible();
 
     const field = page.getByLabelText("Keybinding");
+    const chip = (value: string) =>
+      page.getByRole("button", {
+        name: `Change key 1 of the shortcut: ${formatShortcutLabel(parseKeybindingShortcut(value)!)}`,
+      });
+    const recordAgain = async (value: string) => {
+      await chip(value).click();
+      await expect
+        .element(page.getByRole("textbox", { name: "Key 1 of the shortcut" }))
+        .toHaveFocus();
+    };
     await expect.element(field).toHaveAttribute("data-keybinding-capture", "");
     await field.click();
     await expect.element(field).toHaveFocus();
 
     const mod = isMacPlatform(navigator.platform) ? "Meta" : "Control";
     await userEvent.keyboard(`{${mod}>}{Backspace}{/${mod}}`);
-    await expect.element(field).toHaveValue("mod+backspace");
+    await expect.element(chip("mod+backspace")).toBeVisible();
+    await recordAgain("mod+backspace");
     await userEvent.keyboard("{Backspace}");
     await expect.element(field).toHaveValue("");
+    await expect.element(field).toHaveFocus();
 
     await userEvent.keyboard("{Alt>}{Delete}{/Alt}");
-    await expect.element(field).toHaveValue("alt+delete");
+    await expect.element(chip("alt+delete")).toBeVisible();
+    await recordAgain("alt+delete");
     await userEvent.keyboard("{Delete}");
     await expect.element(field).toHaveValue("");
+    await expect.element(field).toHaveFocus();
 
     await userEvent.keyboard("{Shift>}{Escape}{/Shift}");
-    await expect.element(field).toHaveValue("shift+esc");
+    await expect.element(chip("shift+esc")).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
 
+    await page.getByRole("button", { name: "Add a key to the shortcut" }).click();
+    const recorder = page.getByRole("textbox", { name: "Key 2 of the shortcut" });
+    await expect.element(recorder).toHaveFocus();
     for (const composition of [
       { key: "a", isComposing: true },
       { key: "a", isComposing: false, keyCode: 229 },
@@ -139,14 +158,15 @@ describe("project action editor keybinding capture", () => {
         cancelable: true,
       });
       await act(() => {
-        field.element().dispatchEvent(keydown);
+        recorder.element().dispatchEvent(keydown);
       });
       expect(keydown.defaultPrevented).toBe(false);
-      await expect.element(field).toHaveValue("shift+esc");
+      await expect.element(chip("shift+esc")).toBeVisible();
+      await expect.element(recorder).toBeInTheDocument();
     }
 
     await userEvent.keyboard("{Escape}");
-    await expect.element(field).toHaveValue("shift+esc");
+    await expect.element(chip("shift+esc")).toBeVisible();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

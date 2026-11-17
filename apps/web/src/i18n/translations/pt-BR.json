@@ -1,4 +1,46 @@
 {
+  "a44a9f509901bc2b": [
+    "Pressione um atalho e depois + para adicionar teclas a uma sequência como ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "ctrl+x h"
+    },
+    ". Use ",
+    {
+      "t": "code",
+      "i": 2,
+      "c": "Backspace"
+    },
+    " para limpar. Os atalhos valem para todo o ambiente. Projetos que usam a mesma ação compartilham o atalho."
+  ],
+  "037a0d6e504e45c4": [["keys"], " não está definido"],
+  "2761598ab70fe0b1": "Adicionar uma tecla ao atalho",
+  "e0d66dcadae0b77a": ["Adicionar uma tecla ao atalho de ", ["command"]],
+  "e3c55a589a37b325": "Adicionar tecla",
+  "ace4b289cb3abfd8": ["Tecla ", ["step"], " do atalho"],
+  "65011c61739fbf5a": ["Tecla ", ["step"], " do atalho de ", ["command"]],
+  "45eecf3b4188e445": "Atalho",
+  "c1f33b0ddc018b02": ["Atalho de ", ["command"]],
+  "f0cbe7e211d8469d": ["Alterar a tecla ", ["step"], " do atalho: ", ["shortcut"]],
+  "4afc8e4525ca0ad7": [
+    "Alterar a tecla ",
+    ["step"],
+    " do atalho de ",
+    ["command"],
+    ": ",
+    ["shortcut"]
+  ],
+  "892e3477e7595220": ["Remover a tecla ", ["step"], " (", ["shortcut"], ") do atalho"],
+  "840052363dea60f8": [
+    "Remover a tecla ",
+    ["step"],
+    " (",
+    ["shortcut"],
+    ") do atalho de ",
+    ["command"]
+  ],
+  "ecfde332cd778baf": "Remover chave",
   "58340a699c9ec941": "Chat paralelo",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread em ", ["machine"]],
@@ -8337,15 +8379,6 @@
   "da1b3bc9635dcdc8": "Ações são comandos do projeto que você pode executar pela barra superior ou por atalhos de teclado.",
   "4614a422f1430cd7": "Nome",
   "d3502e7db0cdb998": "Atalho de teclado",
-  "86f71ac04d41f95e": [
-    "Pressione um atalho. Use ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "Backspace"
-    },
-    " para limpar. Os atalhos valem para todo o ambiente. Projetos que usam a mesma ação compartilham o atalho."
-  ],
   "ac049cf1be6726fc": "Comando",
   "7de9d2f24736adbc": "URL de pré-visualização (opcional)",
   "70b6c86afbdf0aad": "Abre esta URL na pré-visualização do app quando a ação é executada.",
