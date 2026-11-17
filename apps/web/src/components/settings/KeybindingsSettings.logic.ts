@@ -569,6 +569,7 @@ const USAGE_COMMAND_LABELS: Record<
 
 const LATE_COMMAND_LABELS: Partial<Record<KeybindingCommand, string>> = {
   "view.reopenClosed": msg("Reopen Closed Tab"),
+  "view.reload": msg("Reload Window"),
   "preview.focusUrl": msg("Preview: Focus URL"),
   "preview.find": msg("Preview: Find on Page"),
 };
