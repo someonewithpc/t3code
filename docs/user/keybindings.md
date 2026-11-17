@@ -127,6 +127,7 @@ The last matching rule wins, even across different commands. Your own rules come
 - `thread.undo` (`mod+z`): Undoes recent sidebar actions (unpin, settle, snooze, archive, discard draft) within 5 seconds, including consecutive actions of the same kind.
 - `navigation.back` (`mod+[`) / `navigation.forward` (`mod+]`): Moves through visited pages.
 - `view.reload`: Reloads the app window (unbound by default). The desktop app's **View → Reload** menu item keeps `mod+r`.
+- `chat.findNext` / `chat.findPrevious`: Open find like `chat.find`. While the find field has focus, they move to the next or previous match (unbound by default).
 - `chat.new` / `chat.newLocal` / `chat.newWithoutProject` (`mod+alt+n`): Start new threads using your [new-thread defaults](./thread-sidebar.md#start-a-thread) or [without a project](./thread-sidebar.md#start-without-a-project).
 
 ## Text editing commands
