@@ -69,15 +69,18 @@ Keybindings are stored on the environment's machine at `~/.t3/userdata/keybindin
         { "key": "mod+shift+g", "command": "terminal.new", "when": "terminalFocus" }
       ]
     }
-  }
+  },
+  "scripts": [{ "key": "mod+shift+r", "command": "script.test.run" }]
 }
 ```
 
 `profile` names the active profile. `profiles` holds the profiles you made, keyed by id, so a JSON merge can add one without touching the others. An id uses lowercase letters, digits and dashes. Profiles T3 Code creates get ids starting with `my-`, which no built-in profile uses. `extends` names the profile each one starts from, `default` if you leave it out.
 
+`scripts` holds the shortcuts of project scripts, the `script.<id>.run` commands. They apply whatever profile is active, so saving one never copies a built-in profile.
+
 The file holds only your changes. The defaults come from the profile, so new defaults in later versions reach you without edits. A profile's rules for a command replace every rule its parent has for that command. To keep a default shortcut next to a new one, list both. To turn a default off, give it `"when": "false"`, which is what **Unassign** writes.
 
-Older versions wrote a JSON array of rules that included every default. The first start after upgrading saves that file as `keybindings.json.pre-profiles` and converts it. Commands whose rules match the defaults of this or an earlier version are dropped. The rest, unassigned shortcuts included, go into a new profile named Custom that extends Default and becomes active. If nothing is left, Default stays active.
+Older versions wrote a JSON array of rules that included every default. The first start after upgrading saves that file as `keybindings.json.pre-profiles` and converts it. Commands whose rules match the defaults of this or an earlier version are dropped. Project script shortcuts move to `scripts`. The rest, unassigned shortcuts included, go into a new profile named Custom that extends Default and becomes active. If nothing is left, Default stays active.
 
 Invalid rules are ignored, and T3 Code keeps them in the file when it saves, so rules for commands from a newer version survive. If the file cannot be parsed, T3 Code uses the defaults and does not overwrite the file. Versions from before profiles cannot read the new format and fall back to their defaults. To go back to one, restore `keybindings.json.pre-profiles`.
 
