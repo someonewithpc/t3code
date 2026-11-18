@@ -35,7 +35,7 @@ import {
 import {
   compileResolvedKeybindingsConfig,
   keybindingRuleSteps,
-  mergeWithDefaultKeybindings,
+  keybindingsWithClientDefaults,
   parseKeybindingWhenExpression,
 } from "@t3tools/shared/keybindings";
 import { keybindingProfileDefaults } from "@t3tools/shared/keybindingProfiles";
@@ -1533,7 +1533,10 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
 function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const serverConfig = useSettingsScope().environment?.serverConfig;
-  const merged = mergeWithDefaultKeybindings(serverConfig?.keybindings ?? []);
+  const merged = keybindingsWithClientDefaults(
+    serverConfig?.keybindings ?? [],
+    serverConfig?.keybindingProfiles !== undefined,
+  );
   const m = useMessages();
   const defaults = compileResolvedKeybindingsConfig(
     keybindingProfileDefaults(
