@@ -159,7 +159,10 @@ export function parseWhenExpressionDraft(
   return { ok: true, value: ast };
 }
 
-function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
+function sourceForBinding(
+  binding: ResolvedKeybindingRule,
+  defaults: ResolvedKeybindingsConfig,
+): KeybindingSource {
   if (String(binding.command).startsWith("script.")) {
     const source: KeybindingSource = "Project";
     return source;
@@ -167,7 +170,7 @@ function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
 
   const bindingKey = keybindingInputForBinding(binding);
   const bindingWhen = whenAstToExpression(binding.whenAst);
-  const isDefault = DEFAULT_RESOLVED_KEYBINDINGS.some(
+  const isDefault = defaults.some(
     (entry) =>
       entry.command === binding.command &&
       keybindingInputForBinding(entry) === bindingKey &&
@@ -181,6 +184,7 @@ function sourceForBinding(binding: ResolvedKeybindingRule): KeybindingSource {
 function defaultBindingForBinding(
   binding: ResolvedKeybindingRule,
   keybindings: ResolvedKeybindingsConfig,
+  defaults: ResolvedKeybindingsConfig,
 ): ResolvedKeybindingRule | undefined {
   const bindingKey = keybindingInputForBinding(binding);
   const bindingWhen = whenAstToExpression(binding.whenAst);
@@ -194,18 +198,17 @@ function defaultBindingForBinding(
   // An edited row does not record which default it replaced; a default the command still has,
   // or that is unassigned, cannot be it.
   const findDefault = (matches: (entry: ResolvedKeybindingRule) => boolean) =>
-    DEFAULT_RESOLVED_KEYBINDINGS.find((entry) => matches(entry) && !isBound(entry)) ??
-    DEFAULT_RESOLVED_KEYBINDINGS.find(matches);
+    defaults.find((entry) => matches(entry) && !isBound(entry)) ?? defaults.find(matches);
 
   return (
-    DEFAULT_RESOLVED_KEYBINDINGS.find(
+    defaults.find(
       (entry) =>
         entry.command === binding.command &&
         keybindingInputForBinding(entry) === bindingKey &&
         whenAstToExpression(entry.whenAst) === bindingWhen,
     ) ??
     (bindingWhen === "false"
-      ? DEFAULT_RESOLVED_KEYBINDINGS.find(
+      ? defaults.find(
           (entry) =>
             entry.command === binding.command && keybindingInputForBinding(entry) === bindingKey,
         )
@@ -309,11 +312,13 @@ export function groupKeybindingRows(
   });
 }
 
+/** `defaults` are the active profile's built-in rules, which Reset to default restores. */
 export function buildKeybindingRows(
   keybindings: ResolvedKeybindingsConfig,
   platform = navigator.platform,
   sendShortcut: ClientSettings["sendShortcut"] = "enter",
   resolve: MessageResolver = m,
+  defaults: ResolvedKeybindingsConfig = DEFAULT_RESOLVED_KEYBINDINGS,
 ): ReadonlyArray<KeybindingRow> {
   // Multiline sending can use either shortcut; settings have no active composer prompt.
   const modifierModes =
@@ -348,7 +353,7 @@ export function buildKeybindingRows(
   }
   const rowsById = new Map<string, KeybindingRow>();
   for (const [index, binding] of keybindings.entries()) {
-    const defaultBinding = defaultBindingForBinding(binding, keybindings);
+    const defaultBinding = defaultBindingForBinding(binding, keybindings, defaults);
     const key = keybindingInputForBinding(binding);
     const when = whenAstToExpression(binding.whenAst);
     const id = keybindingRowId(binding.command, key, when);
@@ -357,7 +362,7 @@ export function buildKeybindingRows(
       command: binding.command,
       key,
       when,
-      source: sourceForBinding(binding),
+      source: sourceForBinding(binding, defaults),
       isUnassigned:
         when === "false" &&
         defaultBinding !== undefined &&

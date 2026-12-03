@@ -1,4 +1,20 @@
 {
+  "3cd7a7f46fce9206": "Copia de {name}",
+  "5fd4046ae5e79afe": "Restablecer a {profile}",
+  "d61b856daa85988a": "Se creó {copy} para que {profile} no cambie",
+  "115c68e34e89919f": "No se pudo cambiar el perfil de atajos",
+  "67508b5a9a7db096": "Perfil",
+  "f5a9a4e7c66c8f82": "Los perfiles integrados no cambian. Si editas un atajo con uno seleccionado, se crea una copia y se activa.",
+  "acba4c3560d4eb00": "Perfil de atajos de teclado",
+  "23dc5f1668358839": "Acciones del perfil",
+  "da49b8271b9dffa0": "Eliminar",
+  "144a1ed1ebda17dc": "Duplicar perfil",
+  "c6bbf507d5e5a95d": "Cambiar nombre del perfil",
+  "049c6f0a97a104ed": "El nuevo perfil empieza con estos atajos y se activa.",
+  "a8ad634142babc58": "¿Eliminar el perfil?",
+  "c93c766c91fe87e1": "{profile} extiende este perfil. Elimina primero {profile}.",
+  "b1105225ddb59db4": "Se eliminan sus atajos y se activa el perfil del que se duplicó.",
+  "7b935379657726ac": "mapa de teclas diseño ajuste predefinido duplicar renombrar eliminar perfil personalizado keymap",
   "37e5626f26cd21c8": [
     "Pulsa un atajo y luego + para añadir teclas a una secuencia como ",
     {
