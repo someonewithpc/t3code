@@ -1,4 +1,20 @@
 {
+  "61964522ac9525dc": [["name"], " copy"],
+  "cc7bbeb151f361f7": ["Reset to ", ["profile"]],
+  "7fbd4afa1ff9c07f": ["Created ", ["copy"], " so ", ["profile"], " stays unchanged"],
+  "fc692509d7674a44": "Unable to change the keybinding profile",
+  "063404cd5a667474": "Profile",
+  "6edeb4cdf1d6ec90": "Built-in profiles don't change. Editing a shortcut while one is selected creates a copy and switches to it.",
+  "a76c5e3acc77bf16": "Keybinding profile",
+  "988642056e83fe01": "Profile actions",
+  "dda0b75fc5854fda": "Delete",
+  "ca68309e42d1c97d": "Duplicate profile",
+  "03dcc3c47261939f": "Rename profile",
+  "9e6210628783935d": "The new profile starts with these shortcuts and becomes active.",
+  "ccd2fb735391e4c4": "Delete profile?",
+  "ea8632e64d3b4714": [["profile"], " extends this profile. Delete ", ["profile"], " first."],
+  "37ea9a7f5f1a2efe": "Its shortcuts are deleted and the profile it was duplicated from becomes active.",
+  "69104af8f4e67c0e": "keymap layout preset duplicate rename delete custom profile",
   "37e5626f26cd21c8": [
     "Press a shortcut, then + to add keys for a sequence such as ",
     {

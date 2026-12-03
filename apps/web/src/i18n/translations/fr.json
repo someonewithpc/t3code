@@ -1,4 +1,20 @@
 {
+  "61964522ac9525dc": ["Copie de ", ["name"]],
+  "cc7bbeb151f361f7": ["Rétablir ", ["profile"]],
+  "7fbd4afa1ff9c07f": [["copy"], " a été créé pour que ", ["profile"], " reste inchangé"],
+  "fc692509d7674a44": "Impossible de changer le profil de raccourcis",
+  "063404cd5a667474": "Profil",
+  "6edeb4cdf1d6ec90": "Les profils intégrés ne changent pas. Modifier un raccourci quand l'un d'eux est sélectionné crée une copie et l'active.",
+  "a76c5e3acc77bf16": "Profil de raccourcis clavier",
+  "988642056e83fe01": "Actions du profil",
+  "dda0b75fc5854fda": "Supprimer",
+  "ca68309e42d1c97d": "Dupliquer le profil",
+  "03dcc3c47261939f": "Renommer le profil",
+  "9e6210628783935d": "Le nouveau profil reprend ces raccourcis et devient actif.",
+  "ccd2fb735391e4c4": "Supprimer le profil ?",
+  "ea8632e64d3b4714": [["profile"], " étend ce profil. Supprimez d'abord ", ["profile"], "."],
+  "37ea9a7f5f1a2efe": "Ses raccourcis sont supprimés et le profil dont il est issu devient actif.",
+  "69104af8f4e67c0e": "disposition des touches préréglage dupliquer renommer supprimer profil personnalisé keymap",
   "37e5626f26cd21c8": [
     "Appuyez sur un raccourci, puis sur + pour ajouter des touches et former une séquence comme ",
     {

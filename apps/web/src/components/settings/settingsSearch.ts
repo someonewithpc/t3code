@@ -1068,6 +1068,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/keybindings",
     searchTerms: [msg("keyboard shortcuts hotkeys commands bindings json")],
   },
+  {
+    id: "keybinding-profile",
+    title: msg("Keybinding profile"),
+    to: "/settings/keybindings",
+    searchTerms: [msg("keymap layout preset duplicate rename delete custom profile")],
+  },
   ...KEYBINDING_SEARCH_ITEMS,
   {
     id: "snap-shot-enabled",

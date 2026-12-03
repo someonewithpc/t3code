@@ -1,4 +1,25 @@
 {
+  "61964522ac9525dc": [["name"], " kopia"],
+  "cc7bbeb151f361f7": ["Återställ till ", ["profile"]],
+  "7fbd4afa1ff9c07f": ["Skapade ", ["copy"], " så att ", ["profile"], " förblir oförändrad"],
+  "fc692509d7674a44": "Det gick inte att ändra kortkommandoprofilen",
+  "063404cd5a667474": "Profil",
+  "6edeb4cdf1d6ec90": "Inbyggda profiler ändras inte. Om du redigerar ett kortkommando medan en sådan är vald skapas en kopia som du växlar till.",
+  "a76c5e3acc77bf16": "Kortkommandoprofil",
+  "988642056e83fe01": "Profilåtgärder",
+  "dda0b75fc5854fda": "Ta bort",
+  "ca68309e42d1c97d": "Duplicera profil",
+  "03dcc3c47261939f": "Byt namn på profil",
+  "9e6210628783935d": "Den nya profilen börjar med dessa kortkommandon och blir aktiv.",
+  "ccd2fb735391e4c4": "Ta bort profilen?",
+  "ea8632e64d3b4714": [
+    ["profile"],
+    " bygger på den här profilen. Ta bort ",
+    ["profile"],
+    " först."
+  ],
+  "37ea9a7f5f1a2efe": "Dess kortkommandon tas bort och profilen den duplicerades från blir aktiv.",
+  "69104af8f4e67c0e": "tangentmappning layout förinställning duplicera byt namn ta bort egen profil keymap",
   "37e5626f26cd21c8": [
     "Tryck på ett kortkommando och sedan + för att lägga till tangenter i en sekvens som ",
     {

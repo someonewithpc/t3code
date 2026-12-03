@@ -2,7 +2,7 @@
 
 Customize keyboard shortcuts in **Settings → Keybindings** on web and desktop. That page lists every available command ID and default binding.
 
-To free a default shortcut, choose **Unassign** from its row menu (**Reset to default** restores it).
+To free a default shortcut, choose **Unassign** from its row menu (**Reset to default** restores it). To keep several sets of shortcuts, see [Profiles](#profiles).
 
 > Note: `mod` means `Cmd` on macOS and `Ctrl` on Windows and Linux.
 
@@ -43,18 +43,43 @@ Remap under **Copy Link or Thread** and **Copy Number** in **Settings → Keybin
 - **iPad**: `Cmd+1`–`Cmd+9` open the first nine visible threads; `Cmd+K` opens the command palette (prefix with `>` for actions only); `Cmd+Shift+H` cycles host on a new thread. `Return` sends (`Shift+Return` for newline; `Cmd+Return` for opposite follow-up). Change Return behavior in **Settings → Keyboard**.
 - **Android**: Same composer Return behavior using `Ctrl` instead of `Cmd`. The on-screen keyboard's Return always inserts a newline.
 
+## Profiles
+
+A profile is a named set of shortcuts. T3 Code ships the **Default** profile. Pick a profile from the profile menu in **Settings → Keybindings**. One profile is active at a time, and only its shortcuts apply.
+
+Built-in profiles don't change. When you change a shortcut while one is selected, T3 Code creates a copy of it, such as "Default copy", switches to the copy and saves the change there. Later changes stay in that copy. Selecting the built-in again and changing a shortcut makes another copy. A change that leaves the shortcuts as they were makes none.
+
+**Duplicate** makes a profile that starts from the active one under a name you choose, and switches to it. It keeps following the original: shortcuts you haven't changed in it change when the original does. **Rename** and **Delete** work on profiles you made. Deleting the active profile switches to the one it extends. A profile that another profile extends can't be deleted until that one is gone.
+
+When the scope picker covers several machines, profile changes and shortcut changes go to each of them, so they keep the same profiles. A machine where the change doesn't fit, for example because another profile is active there, reports an error and keeps its shortcuts.
+
 ## Edit the configuration file
 
-Keybindings are stored on the environment's machine at `~/.t3/userdata/keybindings.json` as a JSON array:
+Keybindings are stored on the environment's machine at `~/.t3/userdata/keybindings.json`:
 
 ```json
-[
-  { "key": "mod+g", "command": "terminal.toggle" },
-  { "key": "mod+shift+g", "command": "terminal.new", "when": "terminalFocus" }
-]
+{
+  "profile": "hugo",
+  "profiles": {
+    "hugo": {
+      "name": "Hugo",
+      "extends": "default",
+      "keybindings": [
+        { "key": "ctrl+alt+b", "command": "sidebar.toggle" },
+        { "key": "mod+shift+g", "command": "terminal.new", "when": "terminalFocus" }
+      ]
+    }
+  }
+}
 ```
 
-New default bindings are added on startup without overwriting customized commands. Invalid rules are ignored; an unparseable file falls back to defaults.
+`profile` names the active profile. `profiles` holds the profiles you made, keyed by id, so a JSON merge can add one without touching the others. An id uses lowercase letters, digits and dashes. Profiles T3 Code creates get ids starting with `my-`, which no built-in profile uses. `extends` names the profile each one starts from, `default` if you leave it out.
+
+The file holds only your changes. The defaults come from the profile, so new defaults in later versions reach you without edits. A profile's rules for a command replace every rule its parent has for that command. To keep a default shortcut next to a new one, list both. To turn a default off, give it `"when": "false"`, which is what **Unassign** writes.
+
+Older versions wrote a JSON array of rules that included every default. The first start after upgrading saves that file as `keybindings.json.pre-profiles` and converts it. Commands whose rules match the defaults of this or an earlier version are dropped. The rest, unassigned shortcuts included, go into a new profile named Custom that extends Default and becomes active. If nothing is left, Default stays active.
+
+Invalid rules are ignored, and T3 Code keeps them in the file when it saves, so rules for commands from a newer version survive. If the file cannot be parsed, T3 Code uses the defaults and does not overwrite the file. Versions from before profiles cannot read the new format and fall back to their defaults. To go back to one, restore `keybindings.json.pre-profiles`.
 
 ### Rule shape and key syntax
 
@@ -88,7 +113,7 @@ Combine with `!`, `&&`, `||`, and parentheses:
 
 ## Precedence
 
-The last matching rule in `keybindings.json` wins, even across different commands. Place more specific rules after general ones. A key that starts an active sequence wins over a single-key rule on the same key, whatever their order.
+The last matching rule wins, even across different commands. Your own rules come after the profile's, so they win a shortcut they share with it. Place more specific rules after general ones. A key that starts an active sequence wins over a single-key rule on the same key, whatever their order.
 
 ## Commands with special behavior
 
