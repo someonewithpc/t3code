@@ -1,4 +1,20 @@
 {
+  "61964522ac9525dc": ["Cópia de ", ["name"]],
+  "cc7bbeb151f361f7": ["Redefinir para ", ["profile"]],
+  "7fbd4afa1ff9c07f": [["copy"], " foi criado para que ", ["profile"], " continue igual"],
+  "fc692509d7674a44": "Não foi possível alterar o perfil de atalhos",
+  "063404cd5a667474": "Perfil",
+  "6edeb4cdf1d6ec90": "Perfis integrados não mudam. Editar um atalho com um deles selecionado cria uma cópia e a ativa.",
+  "a76c5e3acc77bf16": "Perfil de atalhos de teclado",
+  "988642056e83fe01": "Ações do perfil",
+  "dda0b75fc5854fda": "Excluir",
+  "ca68309e42d1c97d": "Duplicar perfil",
+  "03dcc3c47261939f": "Renomear perfil",
+  "9e6210628783935d": "O novo perfil começa com estes atalhos e fica ativo.",
+  "ccd2fb735391e4c4": "Excluir perfil?",
+  "ea8632e64d3b4714": [["profile"], " estende este perfil. Exclua ", ["profile"], " primeiro."],
+  "37ea9a7f5f1a2efe": "Os atalhos dele são excluídos e o perfil de onde ele foi duplicado fica ativo.",
+  "69104af8f4e67c0e": "mapa de teclas layout predefinição duplicar renomear excluir perfil personalizado keymap",
   "a44a9f509901bc2b": [
     "Pressione um atalho e depois + para adicionar teclas a uma sequência como ",
     {

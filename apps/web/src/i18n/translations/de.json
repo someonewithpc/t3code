@@ -1,4 +1,25 @@
 {
+  "61964522ac9525dc": [["name"], " Kopie"],
+  "cc7bbeb151f361f7": ["Auf ", ["profile"], " zurücksetzen"],
+  "7fbd4afa1ff9c07f": [["copy"], " erstellt, damit ", ["profile"], " unverändert bleibt"],
+  "fc692509d7674a44": "Tastenkürzel-Profil konnte nicht geändert werden",
+  "063404cd5a667474": "Profil",
+  "6edeb4cdf1d6ec90": "Integrierte Profile ändern sich nicht. Wenn du ein Kürzel änderst, während eines ausgewählt ist, wird eine Kopie erstellt und aktiviert.",
+  "a76c5e3acc77bf16": "Tastenkürzel-Profil",
+  "988642056e83fe01": "Profilaktionen",
+  "dda0b75fc5854fda": "Löschen",
+  "ca68309e42d1c97d": "Profil duplizieren",
+  "03dcc3c47261939f": "Profil umbenennen",
+  "9e6210628783935d": "Das neue Profil übernimmt diese Kürzel und wird aktiviert.",
+  "ccd2fb735391e4c4": "Profil löschen?",
+  "ea8632e64d3b4714": [
+    ["profile"],
+    " baut auf diesem Profil auf. Lösche zuerst ",
+    ["profile"],
+    "."
+  ],
+  "37ea9a7f5f1a2efe": "Seine Kürzel werden gelöscht, und das Profil, aus dem es dupliziert wurde, wird aktiviert.",
+  "69104af8f4e67c0e": "tastaturbelegung layout vorlage duplizieren umbenennen löschen eigenes profil keymap",
   "a44a9f509901bc2b": [
     "Drücke ein Tastenkürzel und dann +, um Tasten für eine Folge wie ",
     {

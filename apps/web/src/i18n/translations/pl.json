@@ -1,4 +1,20 @@
 {
+  "61964522ac9525dc": [["name"], " (kopia)"],
+  "cc7bbeb151f361f7": ["Przywróć ", ["profile"]],
+  "7fbd4afa1ff9c07f": ["Utworzono ", ["copy"], ", aby ", ["profile"], " pozostał bez zmian"],
+  "fc692509d7674a44": "Nie można zmienić profilu skrótów klawiszowych",
+  "063404cd5a667474": "Profil",
+  "6edeb4cdf1d6ec90": "Wbudowane profile się nie zmieniają. Edycja skrótu, gdy jeden z nich jest wybrany, tworzy kopię i przełącza na nią.",
+  "a76c5e3acc77bf16": "Profil skrótów klawiszowych",
+  "988642056e83fe01": "Akcje profilu",
+  "dda0b75fc5854fda": "Usuń",
+  "ca68309e42d1c97d": "Duplikuj profil",
+  "03dcc3c47261939f": "Zmień nazwę profilu",
+  "9e6210628783935d": "Nowy profil zaczyna z tymi skrótami i staje się aktywny.",
+  "ccd2fb735391e4c4": "Usunąć profil?",
+  "ea8632e64d3b4714": [["profile"], " rozszerza ten profil. Najpierw usuń ", ["profile"], "."],
+  "37ea9a7f5f1a2efe": "Jego skróty zostaną usunięte, a aktywny stanie się profil, z którego go zduplikowano.",
+  "69104af8f4e67c0e": "mapa klawiszy układ szablon duplikuj zmień nazwę usuń własny profil keymap",
   "a44a9f509901bc2b": [
     "Naciśnij skrót, a potem +, aby dodać klawisze do sekwencji, np. ",
     {
