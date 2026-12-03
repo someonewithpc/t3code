@@ -3,12 +3,12 @@ import { useGT } from "gt-react";
 import { type KeyboardEvent, type ReactNode, type Ref, useRef } from "react";
 import { parseKeybindingShortcut, splitKeybindingSequence } from "@t3tools/shared/keybindings";
 
-import { formatShortcutLabel } from "../../keybindings";
+import { formatShortcutKeyCaps, formatShortcutLabel } from "../../keybindings";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Kbd, KbdGroup } from "../ui/kbd";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { canAddKeybindingStep, shortcutToKeybindingParts } from "./KeybindingsSettings.logic";
+import { canAddKeybindingStep } from "./KeybindingsSettings.logic";
 
 export const KEYBINDING_PILL_BUTTON_CLASS =
   "inline-flex h-8 cursor-pointer items-center rounded-md border border-transparent px-1.5 sm:h-7 outline-none transition-colors hover:border-border/70 hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/24";
@@ -34,40 +34,12 @@ export function KeybindingPill({ value }: { value: string }) {
 
 function KeybindingStepPill({ value }: { value: string }) {
   const shortcut = parseKeybindingShortcut(value);
-  if (!shortcut) {
-    return (
-      <KbdGroup>
-        <Kbd>{value}</Kbd>
-      </KbdGroup>
-    );
-  }
-  const isMac = navigator.platform.toLowerCase().includes("mac");
-  const parts = shortcutToKeybindingParts(shortcut);
-  const modifierParts = parts.slice(0, -1);
-  const keyPart = parts.at(-1);
-
+  const caps = shortcut ? formatShortcutKeyCaps(shortcut) : [value];
   return (
     <KbdGroup>
-      {modifierParts.map((part) => (
-        <Kbd key={part}>
-          {part === "mod"
-            ? isMac
-              ? "⌘"
-              : "Ctrl"
-            : part === "shift"
-              ? "⇧"
-              : part === "alt"
-                ? isMac
-                  ? "⌥"
-                  : "Alt"
-                : part === "ctrl"
-                  ? "⌃"
-                  : part}
-        </Kbd>
+      {caps.map((cap) => (
+        <Kbd key={cap}>{cap}</Kbd>
       ))}
-      {keyPart !== undefined ? (
-        <Kbd key="key">{keyPart.length === 1 ? keyPart.toUpperCase() : keyPart}</Kbd>
-      ) : null}
     </KbdGroup>
   );
 }
