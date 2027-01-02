@@ -19353,10 +19353,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             );
             // Claude holds slash-prefixed prompts for a separate turn even at "next" priority.
             // Pasted paths and code comments, indented or not, are literal text, not slash commands.
-            const steerMessage: SDKUserMessage =
-              promptText.startsWith("/*") || /^\s*\/[^\s/]*\//u.test(promptText)
-                ? { ...prompt, client_composed: true }
-                : prompt;
+            const steerMessage: SDKUserMessage = /^\s*\/(?:\*|[^\s/]*\/)/u.test(promptText)
+              ? { ...prompt, client_composed: true }
+              : prompt;
             // Notes this turn's prompt or an earlier steer already carried are not sent again.
             const appContext = turnInput.appContext ?? [];
             const seenAppContext =
