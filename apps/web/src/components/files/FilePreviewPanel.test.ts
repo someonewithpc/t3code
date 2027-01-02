@@ -136,6 +136,21 @@ describe("resolveFilePreviewPath", () => {
 describe("document preview contents", () => {
   const bytes = (text: string) => new TextEncoder().encode(text).buffer;
 
+  it("uses the saved text when a notebook chart exceeds the preview limit", () => {
+    const chart = "A".repeat(4 * 1024 * 1024 + 4);
+    const open = (fallback?: string) => {
+      const data = { "image/png": chart, "text/plain": fallback };
+      const cells = [
+        { cell_type: "code", source: "plot()", outputs: [{ output_type: "display_data", data }] },
+      ];
+      return openNotebook(bytes(JSON.stringify({ nbformat: 4, cells })));
+    };
+    expect(open("Sales by month")).toMatchObject({
+      cells: [{ outputs: [{ kind: "text", text: "Sales by month" }] }],
+    });
+    expect(() => open()).toThrow(expect.objectContaining({ code: "notebook-cell-too-large" }));
+  });
+
   it("decodes rich text formatting and Unicode without showing hidden destinations", () => {
     const result = openRtf(
       bytes(
@@ -527,6 +542,7 @@ describe("document preview contents", () => {
       [String.raw`{\rtf1\ansi\ansicpg28595 \'bf\'e0\'d8}`, "При"],
       [String.raw`{\rtf1\ansi{\fonttbl{\f0\cpg28592 I;}}\f0 \'e8}`, "č"],
       [String.raw`{\rtf1\mac\ansicpg10001 \'93\'fa\'96\'7b\'a0ABC}`, "日本\u00a0ABC"],
+      [String.raw`{\rtf1\ansi\ansicpg-535 caf\'c3\'a9}`, "café"],
     ] as const) {
       const result = openRtf(bytes(source));
       if (result.type !== "document") throw new Error("Expected document");
